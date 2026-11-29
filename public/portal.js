@@ -16,7 +16,7 @@ const ckOf=c=>(CK[c.id]||[]).map((k,i)=>{const d=k.date?new Date(k.date):(()=>{c
 const needsReply=c=>{const k=ckOf(c);const l=k[k.length-1];return !!(l&&l.guidance&&!l.replied)};
 const GOAL_LIST=['Fat Loss','Muscle Gain','Recomp','Recovery / Health'];
 const gcls=g=>'g-'+String(g||'not').split(' ')[0].toLowerCase();
-function setPhase(c,n){if(n===c.pnum)return;const o=c.pnum;writeEdit(c.id,{phase:n});logEvent({client:c.id,title:'Phase changed',detail:'Phase '+o+' → Phase '+n})}
+function setPhase(c,n){if(n===c.pnum)return;const o=c.pnum,L=x=>x?'Phase '+x:'Onboarding';writeEdit(c.id,{phase:n});logEvent({client:c.id,title:'Phase changed',detail:L(o)+' → '+L(n)})}
 function setGoal(c,g){const old=c.g;if(old===g)return;writeEdit(c.id,{goal:g});logEvent({client:c.id,title:'Goal changed',detail:old+' → '+g})}
 const LEVEL={'Master Review':'master','Master Call':'master','Call needed':'support','Review needed':'new','Call Link Sent':'watch','Call Booked':'watch','Data Due':'watch','Same Week Repeat':'watch','Only Call Link':'watch','Marked Closed':'ok','On Hold':'hold','Skip':'skip','Not set':'none','On Track':'ok','Keep an Eye':'watch','Support Needed':'support','Master Support':'master','Commitment Week':'commit','New':'new'};
 const RANK={'Master Review':0,'Master Call':0,'Call needed':1,'Review needed':2,'Data Due':3,'Call Link Sent':3,'Call Booked':3,'Same Week Repeat':3,'Only Call Link':3,'Skip':4,'Marked Closed':5,'Not set':6,'TBD':6,'On Hold':7};
@@ -36,7 +36,7 @@ function rebuild(){
     c.week=weekOf(c.start);
     c.g=GOAL_LIST.includes(e.goal)?e.goal:(r.goal||'Not set');c.gsrc=e.goal?'Changed by coach':(r.goalSrc||'Not set yet');
     c.daily=dailyFrom(((r.tz&&r.tz.weights)||[]).concat(e.wt||[]));c.w=(r.tz&&r.tz.weekly)||[];
-    c.phases=(r.phases||[]).slice().sort((a,b)=>a.n-b.n);if(e.psum)c.phases=c.phases.map(q=>e.psum[q.n]!=null?Object.assign({},q,{sum:e.psum[q.n]}):q);c.pn=c.phases.length?c.phases[c.phases.length-1]:null;c.pnum=+e.phase||(c.pn?c.pn.n:1);c.pset=!!e.phase;
+    c.phases=(r.phases||[]).slice().sort((a,b)=>a.n-b.n);if(e.psum)c.phases=c.phases.map(q=>e.psum[q.n]!=null?Object.assign({},q,{sum:e.psum[q.n]}):q);c.pn=c.phases.length?c.phases[c.phases.length-1]:null;c.pnum=e.phase!=null&&e.phase!==''?+e.phase:(c.pn?c.pn.n:0);c.pset=!!e.phase;
     if(r.profile||e.pf)PF[c.id]=Object.assign({},r.profile||{},e.pf||{}); if(r.obs)OBS[c.id]=r.obs; c.obs=OBS[c.id]; if(r.checkins)CK[c.id]=r.checkins; if(r.read)CKREAD[c.id]=r.read; if(r.tz&&r.tz.steps)TZW[c.id]=r.tz;
     c.expired=ARC;c.expiredAt=ARC?(e.sheet.expiredAt||''):'';(ARC?XCL:CLIENTS).push(c);
   });
@@ -340,7 +340,7 @@ function sheetNotes(c){const wk=c.notes.map((n,i)=>({n,i})).filter(x=>x.n).rever
 function dots(n,max=5){return `<span class="dots">${Array.from({length:max},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')}</span>`}
 const CHEV='<svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
 const phLabel=p=>`Phase ${p.n} · ${p.type}`;
-function phHead(p,c){const last=c.pn&&p.n===c.pn.n;return `<summary><span class="pn">P${p.n}</span><span class="pt"><b>${esc(p.type)}${last?' <span class="cur">· current</span>':''}</b><span>${new Date(p.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})} · ${esc(p.form)}</span></span>${CHEV}</summary>`}
+function phHead(p,c){const last=c.pn&&p.n===c.pn.n;return `<summary><span class="pn">${p.n?'P'+p.n:'OB'}</span><span class="pt"><b>${esc(p.type)}${last?' <span class="cur">· current</span>':''}</b><span>${new Date(p.date).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'})} · ${esc(p.form)}</span></span>${CHEV}</summary>`}
 const HR_CATS=[['hist','Previous History',/tried to achieve these goals|did you make any progress|what progress did you make|elaborate your progress|gained the lost weight|reason of gaining|worked with the nutrition coach|main challenge/i],
  ['med','Medical Conditions',null],
  ['dig','Digestive Health',/digestive health|causes indigestion/i],
@@ -409,7 +409,7 @@ function body(c){
       <section class="block"><div class="bt"><h2>Body and nutrition</h2><span class="sdate">${c.start?'Client since '+fmtD(new Date(c.start)):'Not started yet'}</span></div><div id="nutBody">${numsHTML(c)}</div></section>`;
     const phs=c.phases.slice();
     const phBlock=phs.length?`<div class="phl">${phs.map((p,i)=>`<details class="phx ${i?'old':''}" data-dk="p${p.n}" ${i?'':'open'}>${phHead(p,c)}<div class="phb"><p class="psum">${esc(p.sum||'Summary not written yet.')}</p></div></details>`).join('')}</div>`:`<p class="who">${esc(pf.sum)}</p>`;
-    return `<section class="block"><div class="ng-h"><div class="src ai">Profile · Claude summary</div><span class="phchip">Phase ${c.pnum}${c.pset?' · set by coach':''}</span></div>
+    return `<section class="block"><div class="ng-h"><div class="src ai">Profile · Claude summary</div><span class="phchip">${c.pnum?'Phase '+c.pnum:'Onboarding'}${c.pset?' · set by coach':''}</span></div>
         ${phBlock}
         <div class="src pfsrc">Health and food · ${c.phases.some(p=>p.med&&p.med.length)?'all forms, latest first':'from '+esc(c.sheet.obForm||'onboarding form')}</div>
         <div class="pf">
@@ -517,7 +517,7 @@ function paint(){
     <button class="close back" aria-label="Back to all clients"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>All clients</button>
     <div class="s-row"><span class="av ${c.coach!=='Harsh'?'s':''}">${initials(c.name)}</span>
       <div class="s-title"><h2 id="p-name">${esc(c.name)}${c.demo?' <span class="demo">Demo</span>':''}</h2>
-      <div class="s-meta"><label class="phchip gsel" title="${c.pset?'Phase set by coach':'Phase from forms · tap to change'}"><span class="sr">Phase</span><select id="phSel">${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${i+1===c.pnum?'selected':''}>Phase ${i+1}</option>`).join('')}</select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></label><span>${esc(c.prog)}</span><span>${esc(c.phase)}</span>${c.coach?`<span>Coach ${c.coach}</span>`:''}${c.week?`<span>Week ${c.week}${c.week<=12?' of 12':''}</span>`:''}</div>
+      <div class="s-meta"><label class="phchip gsel" title="${c.pset?'Phase set by coach':'Phase from forms · tap to change'}"><span class="sr">Phase</span><select id="phSel"><option value="0" ${c.pnum===0?'selected':''}>Onboarding</option>${Array.from({length:10},(_,i)=>`<option value="${i+1}" ${i+1===c.pnum?'selected':''}>Phase ${i+1}</option>`).join('')}</select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></label><span>${esc(c.prog)}</span><span>${esc(c.phase)}</span>${c.coach?`<span>Coach ${c.coach}</span>`:''}${c.week?`<span>Week ${c.week}${c.week<=12?' of 12':''}</span>`:''}</div>
       <div class="hp"><label class="cap gsel ${gcls(c.g)}" title="Change goal"><span class="sr">Goal</span><select id="goalSel">${GOAL_LIST.map(g=>`<option ${g===c.g?'selected':''}>${g}</option>`).join('')}${GOAL_LIST.includes(c.g)?'':'<option selected disabled>Goal not set</option>'}</select><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></label>${sPill(c.comp,'st')}${c.sheet.ciAction&&SKEY(c.sheet.ciAction)!=='tbd'?sPill(c.sheet.ciAction,'act',c.coach):''}</div>
       ${(()=>{const tg=tagsOf(c);if(!tg.length)return'';const o=tg.find(t=>t.id===TAGOPEN);return `<div class="ptags">${tg.map(t=>`<button class="btag t-${t.tone} ${TAGOPEN===t.id?'on':''}" data-tg="${t.id}">${esc(t.label)}</button>`).join('')}</div>${o?`<div class="tagwhy"><span><b>${esc(o.label)}.</b> ${esc(o.why)}</span><button class="edit-btn" data-snz="${o.id}">Snooze 2 weeks</button></div>`:''}`})()}</div>
       </div>

@@ -100,7 +100,7 @@ const TOOLS=[
   inputSchema:{type:'object',properties:{client:{type:'string'}},required:['client']},
   execute(i){const c=resolve(i.client);if(window.XS)XS.close();openP(c.id);act(`Opened ${c.name}'s profile`);return {opened:c.name}}}
 ];
-function rules(){const roster=CLIENTS.map(c=>{const s=sheetOf(c.id);return `${c.name} | ${c.coach} | ${SWd(s.st)||'TBD'} | ${SWd(s.act)||'TBD'} | wk ${c.week||'-'} | P${c.pnum} | ${c.g}`}).join('\n');
+function rules(){const roster=CLIENTS.map(c=>{const s=sheetOf(c.id);return `${c.name} | ${c.coach} | ${SWd(s.st)||'TBD'} | ${SWd(s.act)||'TBD'} | wk ${c.week||'-'} | ${c.pnum?'P'+c.pnum:'Onboarding'} | ${c.g}`}).join('\n');
   return `You are Brain, the assistant inside the Twice the Lean coach portal. Twice the Lean is an online fat loss and muscle gain coaching business run by Harsh with coach Shrutika. You help the coach using the portal: answer questions about clients and change any client record (sheet, notes, profile, medical, nutrition). Notion tasks and Typeform profiles are not connected yet: if asked, say they are coming soon. You have full authority to edit; the coach does not need to do it by hand. Today is ${todayStr()} (India time).
 
 How to work:
