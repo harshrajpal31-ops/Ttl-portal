@@ -68,18 +68,29 @@ const expandBtn=(k,label)=>`<button type="button" class="td-exp" data-pop="${k}"
 // Test version only (the screen-changes branch link): sample tasks and calls so the Dashboard can be clicked through
 // before Notion and the calendar are connected. Never runs on the live portal.
 const SAMPLE=/^screen-changes--/.test(location.hostname);
-if(SAMPLE&&!window.TTL_TASKS){
+// Live Notion boards, through /api/notion (netlify/functions/notion.mjs holds the key). One fetch fills all coaches' tasks.
+if(!window.TTL_TASKS&&!window.TTL_PIPE){
+  const api=async(q,body)=>{const token=window.TTL_TOKEN?await TTL_TOKEN():'';const r=await fetch('/api/notion'+(q||''),body?{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body)}:{headers:{authorization:'Bearer '+token}});
+    const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||'notion');return b};
+  let all=null,at=0;const fresh=async()=>{if(!all||Date.now()-at>20000){all=await api('?op=tasks');at=Date.now()}return all};
+  window.TTL_TASKS={live:true,board:'https://www.notion.so/4305748458d44e2681115a718f5ab531',
+    list:async coach=>(await fresh()).filter(t=>t.who.includes(coach)||(!t.who.length&&coach===OWNER)),
+    setDone:async(id,done)=>{await api('',{op:'done',id,done});const t=(all||[]).find(x=>x.id===id);if(t)t.status=done?'Done':'Not started'}};
+  let pipe=null,pat=0;const pp=async()=>{if(!pipe||Date.now()-pat>20000){pipe=await api('?op=pipe');pat=Date.now()}return pipe};
+  window.TTL_PIPE={live:true,onboarding:async()=>(await pp()).onboarding,renewal:async()=>(await pp()).renewal};
+}
+if(SAMPLE){
   const names=()=>CLIENTS.filter(c=>c.coach===VIEW).slice(0,8).map(c=>c.name),T=(i,what,status,due)=>({id:i,title:(names()[i%Math.max(names().length,1)]||'Client')+' – '+what,status,due});
   const mem={};
-  window.TTL_TASKS={list:async coach=>mem[coach]||(mem[coach]=[T(0,'Send revised meal plan','In progress','Today'),T(1,'Record Loom for Plan of Action','Not started','Today'),T(2,'Review progress photos','Not started','Today'),
+  if(!window.TTL_TASKS)window.TTL_TASKS={list:async coach=>mem[coach]||(mem[coach]=[T(0,'Send revised meal plan','In progress','Today'),T(1,'Record Loom for Plan of Action','Not started','Today'),T(2,'Review progress photos','Not started','Today'),
     T(3,'Update Trainerize programme','Done','Today'),T(4,'Swap leg day exercises','Not started','Today'),T(5,'Check blood report','Not started','Today'),
     T(6,'Prepare Accelerator pitch','Not started','Tomorrow'),T(7,'Refeed week plan','Not started','Tomorrow'),T(0,'Renewal call notes','Not started','Later This week'),T(1,'Ask for blood reports','Not started','Next week')].map((t,i)=>Object.assign(t,{id:i}))),
     setDone:async()=>{}};
   const at=(d,h,m,min)=>{const s=new Date();s.setDate(s.getDate()+d);s.setHours(h,m,0,0);return{start:s,end:new Date(s.getTime()+min*6e4)}},C=(d,h,m,min,kind,i)=>Object.assign(at(d,h,m,min),{kind,client:names()[i%Math.max(names().length,1)]||'Client'});
-  window.TTL_CALLS={list:async()=>[C(0,9,30,30,'Check-in call',0),C(0,11,0,45,'Master check-in',1),C(0,13,0,30,'Renewal call',2),C(0,16,0,30,'Check-in call',3),C(0,17,30,45,'Goal-setting call',4),
+  if(!window.TTL_CALLS)window.TTL_CALLS={list:async()=>[C(0,9,30,30,'Check-in call',0),C(0,11,0,45,'Master check-in',1),C(0,13,0,30,'Renewal call',2),C(0,16,0,30,'Check-in call',3),C(0,17,30,45,'Goal-setting call',4),
     C(2,10,0,30,'Check-in call',5),C(2,15,0,45,'Master check-in',6),C(3,11,0,45,'Goal-setting call',7),C(4,9,0,30,'Check-in call',0),C(5,12,0,45,'Master check-in',1)]};
   const P=(name,stage,coach,payment)=>({name,stage,coach,payment});
-  window.TTL_PIPE={onboarding:async()=>[P('Sample Client A','OB Call Booked','Harsh','Complete'),P('Sample Client B','Awaiting Submission Data','Shrutika','Invoice Due'),P('Sample Client C','Plan built','Harsh','Complete'),P('Sample Client D','Ready to Deliver','Shrutika','Complete')],
+  if(!window.TTL_PIPE)window.TTL_PIPE={onboarding:async()=>[P('Sample Client A','OB Call Booked','Harsh','Complete'),P('Sample Client B','Awaiting Submission Data','Shrutika','Invoice Due'),P('Sample Client C','Plan built','Harsh','Complete'),P('Sample Client D','Ready to Deliver','Shrutika','Complete')],
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
 async function loadFeeds(){
@@ -98,7 +109,7 @@ function tasksInner(){
       <span class="td-tt"><b>${esc(taskTitle(t))}</b></span><span><span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span></span><span class="td-td">${esc(t.due)}</span></div>`}).join('')
       :`<p class="td-empty td-pad">Nothing under ${esc(TTAB)}.</p>`}</div>`;
 }
-const syncLine=()=>`<span class="td-sync"><i></i>${SAMPLE?'Sample tasks for testing, not from Notion':'Synced with Notion'+(SYNCED?' at '+tFmt(SYNCED):'')}</span>`;
+const syncLine=()=>`<span class="td-sync"><i></i>${!(window.TTL_TASKS&&TTL_TASKS.live)?'Sample tasks for testing, not from Notion':'Synced with Notion'+(SYNCED?' at '+tFmt(SYNCED):'')}</span>`;
 function tasksHTML(){
   if(!window.TTL_TASKS||!TASKS)return `<section class="td-card td-soon"><div class="td-h"><h2><span class="nt-emo">✅</span>Daily Tasks</h2><span class="td-tag">Connecting next</span></div><p>Your Notion tasks will show here, live: tick them done here and they update in Notion.</p></section>`;
   return `<section class="td-card td-tasks" data-pop="tasks"><div class="td-h td-th"><div class="td-tl"><h2><span class="nt-emo">✅</span>Daily Tasks${TEAM_ON()?' · '+esc(VIEW):''}</h2>${syncLine()}</div>${expandBtn('tasks','tasks')}</div>
@@ -292,7 +303,7 @@ dash.addEventListener('click',e=>{
     Promise.resolve(window.TTL_TASKS&&TTL_TASKS.setDone&&TTL_TASKS.setDone(t.id,t.status==='Done')).catch(()=>{t.status=was;renderDash();toast('Could not update Notion. Try again.')});return}
   if(e.target.closest('[data-popclose]')){closePop();return}
   const cd=e.target.closest('[data-calday]');if(cd){CALDAY=+cd.dataset.calday;renderDash();return}
-  if(e.target.closest('.td-new')){toast('New tasks are added in Notion for now.');return}
+  if(e.target.closest('.td-new')){if(window.TTL_TASKS&&TTL_TASKS.board)window.open(TTL_TASKS.board,'_blank','noopener');else toast('New tasks are added in Notion for now.');return}
   if(e.target.closest('.td-name,.td-prow,.td-ltr[data-open]')){if(POP){POP=null;renderDash()}return} // profile opens (handler below)
   // Anywhere else on a section (or its expand button) opens it as the centre pop-up.
   const pb=e.target.closest('[data-pop]');if(pb&&!e.target.closest('.td-pop')&&(e.target.closest('.td-exp,.tc-open')||!e.target.closest('button,a,input,select'))){
