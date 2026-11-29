@@ -157,13 +157,13 @@ async function portal() {
 
   // The portal and the Sheet are the demo's own scripts (public/), loaded in order.
   const load = src => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fail; document.body.appendChild(s); });
+  // The login token for the server functions (Brain, Notion). Set before any screen loads, so a Dashboard opened straight after a refresh is already signed in.
+  window.TTL_TOKEN = async () => (await db.auth.getSession()).data.session?.access_token || '';
   try {
     await load('/portal.js');
     await load('/sheet.js');
     store.fireAll();
     await load('/hub.js'); // Home screen + Dashboard, on top of the portal and the Sheet
-    // Brain: the assistant. Its server function checks this login token before using the Anthropic key.
-    window.TTL_TOKEN = async () => (await db.auth.getSession()).data.session?.access_token || '';
     await load('/brain.js');
   } finally { boot.remove(); }
 

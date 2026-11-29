@@ -94,9 +94,10 @@ if(SAMPLE){
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
 async function loadFeeds(){
-  try{if(window.TTL_TASKS){TASKS=await TTL_TASKS.list(VIEW);SYNCED=new Date()}}catch(_){TASKS=null}
+  const once=async f=>{try{return await f()}catch(_){await new Promise(r=>setTimeout(r,1500));return f()}}; // one quiet retry if Notion or the network blips
+  try{if(window.TTL_TASKS){TASKS=await once(()=>TTL_TASKS.list(VIEW));SYNCED=new Date()}}catch(_){TASKS=null}
   try{if(window.TTL_CALLS)CALLS=(await TTL_CALLS.list(new Date(),7,VIEW)).map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start)}catch(_){CALLS=null}
-  for(const k of ['onboarding','renewal']){try{PIPE[k]=window.TTL_PIPE?await TTL_PIPE[k](VIEW):null}catch(_){PIPE[k]=null}}
+  for(const k of ['onboarding','renewal']){try{PIPE[k]=window.TTL_PIPE?await once(()=>TTL_PIPE[k](VIEW)):null}catch(_){PIPE[k]=null}}
   renderDash();
 }
 // A Notion task is one line: "Client – what to do". If a separate client comes through, it goes in front, never underneath.
