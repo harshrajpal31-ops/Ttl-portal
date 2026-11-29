@@ -98,6 +98,17 @@ async function pinScreen(name, enter) {
   };
 }
 
+// Log out forgets who was using this device and every PIN unlock on it,
+// so the next login always asks for the name and the PIN again.
+async function logOut() {
+  try {
+    setWho('');
+    Object.keys(localStorage).filter(k => k.startsWith('ttl-pin-ok:') || k === 'ttl-pick').forEach(k => localStorage.removeItem(k));
+  } catch (_) {}
+  await db.auth.signOut();
+  location.reload();
+}
+
 const QUIET = '<div class="boot-q" role="status" aria-label="Loading"><span></span></div>';
 let started = false;
 async function portal() {
@@ -131,11 +142,11 @@ async function portal() {
   if (EMAIL_LOGIN && store.removed().includes(LOGIN)) { // a deleted coach cannot get in, even if their login still exists in Supabase
     boot.remove();
     app.innerHTML = shell(`<h1>Access removed</h1><p class="muted">This login is no longer part of the Twice the Lean portal.</p><button id="bye">Log out</button>`);
-    document.getElementById('bye').onclick = async () => { await db.auth.signOut(); location.reload(); };
+    document.getElementById('bye').onclick = logOut;
     return;
   }
   if (EMAIL_LOGIN && !store.coaches().includes(who)) store.addCoach(who).catch(() => {}); // a new login joins the team lists the first time they open the portal
-  document.getElementById('logOut').onclick = async () => { await db.auth.signOut(); location.reload(); };
+  document.getElementById('logOut').onclick = logOut;
 
   // Excel export for the Sheet; the library loads only when someone exports.
   window.TTL_EXPORT = async (tabs, fileName) => {
