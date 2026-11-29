@@ -71,7 +71,7 @@ function toast(msg){let t=$('#toast');if(!t){t=document.createElement('div');t.i
 
 const nut=c=>{const e=(EDITS[c.id]||{}).nut||{},o=Object.assign({kcal:c.kcal,p:null,c:null,f:null},e);if(c.kcal!=null)o.kcal=c.kcal;return o};
 const noteOf=(c,k)=>((EDITS[c.id]||{})[k])||{text:'',at:''};
-function saveNote(c,k,text){writeEdit(c.id,{[k]:{text:text.trim(),at:fmtD(new Date())}});logEvent({client:c.id,title:k==='poa'?'Plan of action updated':'Extra notes updated',detail:text.trim().split('\n')[0].slice(0,90)})}
+function saveNote(c,k,text){writeEdit(c.id,{[k]:{text:text.trim(),at:fmtD(new Date())}});logEvent({client:c.id,title:k==='poa'?'Plan of action updated':'Extra notes updated',detail:text.trim()})}
 let EDITN=null,CKSEL=null;
 /* ---------- helpers ---------- */
 const dietCls=d=>{d=d.toLowerCase();return d.includes('egg')?'d-egg':d.startsWith('non')?'d-non':d.includes('vegan')?'d-vegan':'d-veg'};
@@ -355,7 +355,7 @@ const HR_RES=['Yes','No','Applicable','Not applicable','Fine','Needs Attention',
 const hrCls=(v,k)=>{v=v||'';if(k==='disc')return /high/i.test(v)?'ok':/low/i.test(v)?'bad':v?'set':'';if(k==='social')return /high/i.test(v)?'warn':/low/i.test(v)?'ok':v?'set':'';if(k==='hist'||k==='supp')return v?'set':'';return /needs attention|high/i.test(v)?'bad':/^(fine|no|not applicable|low)$/i.test(v)?'ok':v?'set':''};
 function hrAns(c){const main=(c.phases||[]).find(p=>p.main)||(c.phases||[])[0];const m={};if(main)(main.secs||[]).forEach(s=>s[1].forEach(([t,v])=>{if(!(t in m))m[t]=v}));
   return re=>{for(const t in m)if(re.test(t)&&m[t])return String(m[t]).trim();return ''}}
-const hrCut=(s,n=150)=>{s=String(s||'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).replace(/[ ,.;]+\S*$/,'')+'…':s};
+const hrCut=s=>String(s||'').replace(/\s+/g,' ').trim();
 const hrNo=v=>!v||/^(no|none|nil|na|n\/a|-|none of the above)$/i.test(String(v).trim());
 function hrForm(c,pf,k){const A=hrAns(c);let t='',a='';
   if(k==='med'){const L=(pf.flags||[]).concat((pf.med||[]).filter(m=>!/^none reported$/i.test(m))).filter(x=>!/^(binge eats when stressed|digestion:|medicines \/ supplements:)/i.test(x)).map(x=>x.replace(/^Current: /,''));(c.phases||[]).filter(p=>!p.main&&p.med&&p.med.length).forEach(p=>p.med.forEach(m=>L.push(`Phase ${p.n}: ${m.replace(/^Noticed: /,'')}`)));
@@ -394,7 +394,7 @@ function hrHTML(c,pf){const H=(EDITS[c.id]||{}).hr||{};const nrev=HR_CATS.filter
     <textarea class="hr-n" data-hrn="${k}" rows="2" placeholder="Write what it really is…">${esc(e.n||'')}</textarea></div>`}).join('')}</div></section>`}
 window.hrForm=hrForm;
 function hrSave(c,k,patch){const E0=EDITS[c.id]||{},H=Object.assign({},E0.hr||{});const old=H[k]||{};H[k]=Object.assign({},old,patch,{at:Date.now()});writeEdit(c.id,{hr:H});
-  const lab=(HR_CATS.find(x=>x[0]===k)||[])[1];logEvent({client:c.id,title:'Health review · '+lab,detail:patch.r!==undefined?(old.r||'Not reviewed')+' → '+(patch.r||'Not reviewed'):String(patch.n||'Note cleared').slice(0,90)})}
+  const lab=(HR_CATS.find(x=>x[0]===k)||[])[1];logEvent({client:c.id,title:'Health review · '+lab,detail:patch.r!==undefined?(old.r||'Not reviewed')+' → '+(patch.r||'Not reviewed'):String(patch.n||'Note cleared')})}
 window.hrSave=hrSave;window.HR_CATS=HR_CATS;var HRQ=0;
 function body(c){
   const d=delta(c);

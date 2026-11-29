@@ -37,7 +37,7 @@ function details(c){const s=sheetOf(c.id),pf=PF[c.id]||{},out=brief(c);
 
 
 const today=()=>new Date().toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'});
-const short=v=>String(v??'').split('\n')[0].slice(0,90);
+const short=v=>String(v??'');
 function portalEdit(c,fld,val){const E0=EDITS[c.id]||{},pf=Object.assign({},PF[c.id]||{}),txt=String(val??'').trim();
   const pfSet=(k,v,label)=>{const old=pf[k];writeEdit(c.id,{pf:Object.assign({},E0.pf||{},{[k]:v})});logEvent({client:c.id,title:'🧠 '+label+' updated',detail:(Array.isArray(old)?old.join('; '):short(old))+' → '+(Array.isArray(v)?v.join('; '):short(v))});return {ok:true,v:Array.isArray(v)?v:short(v)}};
   if(fld==='add_note'){if(!txt)return {why:'Empty note'};const o=noteOf(c,'extra').text;saveNote(c,'extra',(o?o+'\n':'')+`${today()}: ${txt}`);return {ok:true,v:'note added'}}
@@ -45,7 +45,7 @@ function portalEdit(c,fld,val){const E0=EDITS[c.id]||{},pf=Object.assign({},PF[c
   if(fld==='diet')return pfSet('diet',txt,'Diet');
   if(fld==='food_restrictions')return pfSet('food',txt,'Food restrictions');
   if(fld==='allergy')return pfSet('allergy',val===true||/^(true|yes|y)$/i.test(txt),'Allergy');
-  if(fld==='medical'){const list=txt?txt.split(/\n|;/).map(x=>x.trim()).filter(Boolean):[];writeEdit(c.id,{pf:Object.assign({},E0.pf||{},{med:list,flags:[]})});logEvent({client:c.id,title:'🧠 Medical updated',detail:list.join('; ').slice(0,90)||'Cleared'});return {ok:true,v:list}}
+  if(fld==='medical'){const list=txt?txt.split(/\n|;/).map(x=>x.trim()).filter(Boolean):[];writeEdit(c.id,{pf:Object.assign({},E0.pf||{},{med:list,flags:[]})});logEvent({client:c.id,title:'🧠 Medical updated',detail:list.join('; ')||'Cleared'});return {ok:true,v:list}}
   if(fld==='medical_add'){if(!txt)return {why:'Empty'};const med=(pf.med||[]).filter(x=>!/no onboarding form matched|none stated|not stated/i.test(x)).concat([txt]);return pfSet('med',med,'Medical')}
   if(fld==='medical_remove'){const k=txt.toLowerCase();const f=(pf.flags||[]).filter(x=>!x.toLowerCase().includes(k)),m=(pf.med||[]).filter(x=>!x.toLowerCase().includes(k));
     if(f.length===(pf.flags||[]).length&&m.length===(pf.med||[]).length)return {why:`No medical item mentions "${txt}"`};
