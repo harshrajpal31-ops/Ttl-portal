@@ -563,3 +563,21 @@ button.fi{cursor:pointer}button.fi:hover{background:var(--fill-2)}
 .hr-ml li em{display:block;margin-top:3px;font-style:italic;color:#6B7079;border-left:2px solid #E2E4E8;padding-left:8px}
 .hr-ml li.hr-mg{display:block;margin-top:4px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#3F59A7}
 @media (max-width:560px){.hr-ml li{grid-template-columns:1fr;gap:1px}}
+
+/* Health review: collapsible */
+.hr-x>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hr-x>summary::-webkit-details-marker{display:none}
+.hr-x>summary h3{margin:0}
+.hr-chev{margin-left:auto;font-style:normal;font-size:20px;line-height:1;color:#8A8F98;transform:rotate(90deg);transition:transform .2s}
+.hr-x[open]>summary .hr-chev{transform:rotate(-90deg)}
+.hr-x:not([open])>summary{margin-bottom:0}
+/* Supplements / meds: tap a medicine to see what it does */
+.hr-mw{color:#6B7079;font-style:italic;margin:0 0 8px!important}
+.hr-md{display:flex;flex-direction:column;gap:6px}
+.hr-mi{border:1px solid #E3E5EA;border-radius:9px;background:#fff}
+.hr-mi>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:7px 10px;font-weight:600;color:#1F2126}
+.hr-mi>summary::-webkit-details-marker{display:none}
+.hr-mi>summary i{margin-left:auto;font-style:normal;color:#8A8F98;transition:transform .2s}
+.hr-mi[open]>summary i{transform:rotate(90deg)}
+.hr-mi>p{margin:0!important;padding:0 10px 9px 34px;color:#3A3D44}
+.hr-mt{font-size:11.5px;color:#8A8F98;margin:6px 0 0!important}

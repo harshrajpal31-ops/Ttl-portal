@@ -391,17 +391,18 @@ function hrForm(c,pf,k){const A=hrAns(c);let t='',a='';
     if(!so&&!out){t='Not answered'}else{const P=[];if(so)P.push(/party/i.test(so)?'Party-goer':/very frequent/i.test(so)?'Goes out twice+ a week':/hardly/i.test(so)?'Hardly goes out':so);if(out)P.push(/not ordering/i.test(out)?'doesn’t eat out':'eats out '+out.toLowerCase());if(al&&!hrNo(al))P.push('alcohol: '+hrCut(al,50));if(/^yes/i.test(sm))P.push('smokes');t=P.join('; ');
       a=/party|very frequent/i.test(so)||/more than twice/i.test(out)?'High':/hardly/i.test(so)&&/not ordering|once/i.test(out||'once')?'Low':'Medium'}}
   else if(k==='supp'){const tk=A(/currently taking any medicines or supplements/i),wh=A(/which meds\/supplements/i);
-    if(!tk&&!wh){t='Not answered'}else if(/^no/i.test(tk)&&!wh){t='None';a='No'}else{t=wh?hrCut(wh,160):'Yes, not specified';a='Yes'}}
+    if(!tk&&!wh){t='Not answered'}else if(/^no/i.test(tk)&&!wh){t='None';a='No'}else{t=wh?hrCut(wh,160):'Yes, not specified';a='Yes'}
+    const M=(pf.meds||[]).filter(m=>m&&m.n);if(M.length&&t)return {t,a,html:`<p class="hr-mw">As written: “${esc(t)}”</p><div class="hr-md">${M.map((m,i)=>`<details class="hr-mi" data-dk="med${i}"><summary><span>💊</span>${esc(m.n)}<i aria-hidden="true">›</i></summary><p>${esc(m.d||'No note yet.')}</p></details>`).join('')}</div><p class="hr-mt">Tap a medicine to see what it does.</p>`}}
   else t='';
   return {t,a}}
 function hrHTML(c,pf){const H=(EDITS[c.id]||{}).hr||{};const nrev=HR_CATS.filter(([k])=>H[k]&&H[k].r).length;
-  return `<section class="block hr"><div class="ng-h"><h3>Health review · coach copy</h3><span class="sdate">${nrev?nrev+' of '+HR_CATS.length+' confirmed by coach':'Auto-marked from the form · not confirmed yet'}</span></div>
+  return `<section class="block hr"><details class="hr-x" data-dk="hr"><summary class="ng-h"><h3>Health review · coach copy</h3><span class="sdate">${nrev?nrev+' of '+HR_CATS.length+' confirmed by coach':'Auto-marked from the form · not confirmed yet'}</span><i class="hr-chev" aria-hidden="true">›</i></summary>
   <p class="foot hr-hint">Results marked <i>Auto</i> come from the form. Pick a result to confirm or change it, and add your own note after the onboarding call.</p>
   <div class="hr-t"><div class="hr-h"><span>Category</span><span>Result</span><span>From the form</span><span>Coach notes</span></div>
   ${HR_CATS.map(([k,l])=>{const e=H[k]||{},f=hrForm(c,pf,k),eff=e.r||f.a,auto=!e.r&&!!f.a;return `<div class="hr-r"><b class="hr-c">${l}</b>
     <label class="hr-res ${hrCls(eff,k)}${auto?' auto':''}"><select data-hrr="${k}" aria-label="${l} result"><option value="">${f.a?'Auto · '+f.a:'Not reviewed'}</option>${HR_RES.map(o=>`<option ${o===e.r?'selected':''}>${o}</option>`).join('')}</select></label>
     <div class="hr-f">${f.html?f.html:f.t?`<p class="${/^(nothing reported|not answered|none|normal)$/i.test(f.t)?'mut':''}">${esc(f.t)}</p>`:'<span class="mut">—</span>'}</div>
-    <textarea class="hr-n" data-hrn="${k}" rows="2" placeholder="Write what it really is…">${esc(e.n||'')}</textarea></div>`}).join('')}</div></section>`}
+    <textarea class="hr-n" data-hrn="${k}" rows="2" placeholder="Write what it really is…">${esc(e.n||'')}</textarea></div>`}).join('')}</div></details></section>`}
 window.hrForm=hrForm;
 function hrSave(c,k,patch){const E0=EDITS[c.id]||{},H=Object.assign({},E0.hr||{});const old=H[k]||{};H[k]=Object.assign({},old,patch,{at:Date.now()});writeEdit(c.id,{hr:H});
   const lab=(HR_CATS.find(x=>x[0]===k)||[])[1];logEvent({client:c.id,title:'Health review · '+lab,detail:patch.r!==undefined?(old.r||'Not reviewed')+' → '+(patch.r||'Not reviewed'):String(patch.n||'Note cleared')})}
