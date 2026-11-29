@@ -377,3 +377,8 @@ body:has(#scrim:not([hidden])) .qc-root,body:has(.rmodal:not([hidden])) .qc-root
 /* Brain's panel docks on the right on wide screens and pushes the page over, so nothing is covered */
 @media (min-width:901px){body{padding-right:var(--brainw,0px);transition:padding-right .25s ease}}
 body:has(#brain:not([hidden])) .qc-root{display:none}
+.mt-add{margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--sep);display:flex;flex-direction:column;gap:6px}
+.mt-add label{font-size:13px;font-weight:600}
+.mt-add>div{display:flex;gap:8px;flex-wrap:wrap}.mt-add .mt-in{flex:1 1 180px;margin:0}
+.mt-b.go{background:var(--accent);color:#fff}
+.mt-err{margin:0;min-height:1em;font-size:13px;color:#B3261E}

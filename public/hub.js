@@ -358,8 +358,9 @@ setInterval(async()=>{if(qc.hidden||document.visibilityState!=='visible'||!TTL_S
 const mt=document.createElement('div');mt.className='mt-root';mt.hidden=true;app.appendChild(mt);
 let MT={step:0,name:''};
 function mtRender(){const list=TTL_STORE.coaches().filter(n=>n!==OWNER),n=MT.name,cnt=n?TTL_STORE.clientsOf(n):0;let body;
-  if(MT.step===0)body=`<h2 id="mtT">Manage team</h2><p class="mt-sub">Only you can remove a coach. New coaches are added by creating their login in Supabase.</p>
-    <div class="mt-list">${list.length?list.map(x=>`<div class="mt-row"><span class="td-ini">${esc(x[0])}</span><span class="mt-n"><b>${esc(x)}</b><em>${TTL_STORE.clientsOf(x)} active clients</em></span><button type="button" class="mt-del" data-mtdel="${esc(x)}">Delete</button></div>`).join(''):'<p class="mt-sub">There are no other coaches.</p>'}</div>
+  if(MT.step===0)body=`<h2 id="mtT">Manage team</h2><p class="mt-sub">Only you can add or remove a coach. A new coach gets the same set-up as Shrutika: their own sheets, Dashboard and place in the team chat.</p>
+    <form class="mt-add" id="mtAdd"><label for="mtName">Add a coach</label><div><input class="mt-in" id="mtName" autocomplete="off" maxlength="24" placeholder="First name, e.g. Aditi"><button type="submit" class="mt-b go">Add coach</button></div><p class="mt-err" id="mtErr" role="alert"></p></form>
+    <div class="mt-list">${list.length?list.map(x=>`<div class="mt-row"><span class="td-ini">${esc(x[0])}</span><span class="mt-n"><b>${esc(x)}</b><em>Coach · ${TTL_STORE.clientsOf(x)} active clients</em></span><button type="button" class="mt-del" data-mtdel="${esc(x)}">Delete</button></div>`).join(''):'<p class="mt-sub">There are no other coaches.</p>'}</div>
     <div class="mt-f"><button type="button" class="mt-b" data-mtclose>Close</button></div>`;
   else if(MT.step===1&&cnt>0)body=`<h2 id="mtT">${esc(n)} still has ${cnt} active client${cnt===1?'':'s'}</h2><p class="mt-sub">Move ${cnt===1?'that client':'those clients'} to another coach on the Sheet first, or move them to Expired and hold. Then come back and delete ${esc(n)}.</p>
     <div class="mt-f"><button type="button" class="mt-b" data-mtback>Back</button></div>`;
@@ -375,6 +376,11 @@ mt.addEventListener('click',e=>{const t=e.target;if(t.closest('[data-mtclose]'))
   const d=t.closest('[data-mtdel]');if(d){MT={step:1,name:d.dataset.mtdel};return mtRender()}
   if(t.closest('[data-mtnext]')){MT.step=2;return mtRender()}
   if(t.closest('[data-mtgo]')){const n=MT.name;TTL_STORE.removeCoach(n).then(()=>{toast(n+' deleted. Remove their login in Supabase too, under Authentication → Users.');if(window.XS)XS.refresh();if(qc.firstChild)qcRender()}).catch(()=>toast('Could not delete '+n+'. Check your connection.'));mtClose()}});
+mt.addEventListener('submit',e=>{if(e.target.id!=='mtAdd')return;e.preventDefault();const err=mt.querySelector('#mtErr'),raw=mt.querySelector('#mtName').value.trim().replace(/\s+/g,' ');
+  const name=raw?raw[0].toUpperCase()+raw.slice(1):'';
+  if(!/^[A-Za-z][A-Za-z .'-]{1,23}$/.test(name)){err.textContent='Type a first name, letters only.';return}
+  if(TTL_STORE.coaches().some(n=>n.toLowerCase()===name.toLowerCase())){err.textContent=name+' is already on the team.';return}
+  TTL_STORE.addCoach(name).then(()=>{toast(name+' added. They can now pick their name when they log in.');if(window.XS)XS.refresh();if(qc.firstChild)qcRender()}).catch(()=>toast('Could not add '+name+'. Check your connection.'));mtRender()});
 mt.addEventListener('input',e=>{if(e.target.id==='mtIn')mt.querySelector('[data-mtgo]').disabled=e.target.value.trim().toLowerCase()!==MT.name.toLowerCase()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!mt.hidden)mtClose()});
 home.addEventListener('click',e=>{if(e.target.id==='thTeamBtn')mtOpen()});
