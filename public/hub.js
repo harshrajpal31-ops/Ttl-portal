@@ -78,6 +78,11 @@ if(!window.TTL_TASKS&&!window.TTL_PIPE){
     setDone:async(id,done)=>{await api('',{op:'done',id,done});const t=(all||[]).find(x=>x.id===id);if(t)t.status=done?'Done':'Not started'}};
   let pipe=null,pat=0;const pp=async()=>{if(!pipe||Date.now()-pat>20000){pipe=await api('?op=pipe');pat=Date.now()}return pipe};
   window.TTL_PIPE={live:true,onboarding:async()=>(await pp()).onboarding,renewal:async()=>(await pp()).renewal};
+  let sch=null;
+  window.TTL_NOTION={schema:async()=>sch||(sch=await api('?op=schema')),bodies:k=>api('?op=bodies&db='+k),body:id=>api('?op=body&id='+encodeURIComponent(id)),
+    update:(id,set)=>api('',{op:'update',id,set}),create:set=>api('',{op:'create',db:'tasks',set}),
+    // After an edit or a new task, the next list comes fresh from Notion.
+    stale:()=>{at=0;pat=0},addTask:r=>{if(all)all.unshift(r)}};
 }
 if(SAMPLE){
   const names=()=>CLIENTS.filter(c=>c.coach===VIEW).slice(0,8).map(c=>c.name),T=(i,what,status,due)=>({id:i,title:(names()[i%Math.max(names().length,1)]||'Client')+' – '+what,status,due});
@@ -93,12 +98,16 @@ if(SAMPLE){
   if(!window.TTL_PIPE)window.TTL_PIPE={onboarding:async()=>[P('Sample Client A','OB Call Booked','Harsh','Complete'),P('Sample Client B','Awaiting Submission Data','Shrutika','Invoice Due'),P('Sample Client C','Plan built','Harsh','Complete'),P('Sample Client D','Ready to Deliver','Shrutika','Complete')],
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
+let NBODY=new Set(),NBODY_AT=0;
+async function loadBodies(){if(!window.TTL_NOTION||Date.now()-NBODY_AT<60000)return;NBODY_AT=Date.now();
+  const got=await Promise.all(['tasks','pipe'].map(k=>TTL_NOTION.bodies(k).catch(()=>null)));if(got.every(x=>!x)){NBODY_AT=0;return}
+  NBODY=new Set(got.flat().filter(Boolean));if(!dash.hidden)renderDash()}
 async function loadFeeds(){
   const once=async f=>{try{return await f()}catch(_){await new Promise(r=>setTimeout(r,1500));return f()}}; // one quiet retry if Notion or the network blips
   try{if(window.TTL_TASKS){TASKS=await once(()=>TTL_TASKS.list(VIEW));SYNCED=new Date()}}catch(_){TASKS=null}
   try{if(window.TTL_CALLS)CALLS=(await TTL_CALLS.list(new Date(),7,VIEW)).map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start)}catch(_){CALLS=null}
   for(const k of ['onboarding','renewal']){try{PIPE[k]=window.TTL_PIPE?await once(()=>TTL_PIPE[k](VIEW)):null}catch(_){PIPE[k]=null}}
-  renderDash();
+  renderDash();  loadBodies();
 }
 // A Notion task is one line: "Client – what to do". If a separate client comes through, it goes in front, never underneath.
 const taskTitle=t=>t.client&&!String(t.title).toLowerCase().startsWith(String(t.client).toLowerCase())?t.client+' – '+t.title:t.title;
@@ -110,7 +119,7 @@ function tasksInner(){
     <div class="td-tabs" role="tablist">${DUE.map(k=>`<button type="button" role="tab" data-ttab="${k}" aria-selected="${k===TTAB}">${k} <em>${n(k)}</em></button>`).join('')}</div>
     <div class="td-thead"><span></span><span>Task</span><span>Status</span><span>Due</span></div>
     <div class="td-tlist">${list.length?list.map(t=>{const done=t.status==='Done';return `<div class="td-task${done?' done':''}"><button type="button" class="td-chk" data-tdone="${esc(t.id)}" aria-pressed="${done}" aria-label="Mark done: ${esc(taskTitle(t))}">${done?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>':''}</button>
-      <span class="td-tt"><b>${esc(taskTitle(t))}</b>${collab(t)?`<small class="td-with">${(t.who||[]).map(esc).join(' + ')}</small>`:''}</span><span><span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span></span><span class="td-td">${esc(t.due)}</span></div>`}).join('')
+      <span class="td-tt">${window.TTL_NOTION?`<button type="button" class="nt-open" data-nedit="tasks:${esc(t.id)}">${esc(taskTitle(t))}</button>`:`<b>${esc(taskTitle(t))}</b>`}${NBODY.has(t.id)?`<button type="button" class="nt-doc" data-nedit="tasks:${esc(t.id)}" data-nbody="1" aria-label="Read what is written inside" title="Has notes inside">📄</button>`:''}${collab(t)?`<small class="td-with">${(t.who||[]).map(esc).join(' + ')}</small>`:''}</span><span><span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span></span><span class="td-td">${esc(t.due)}</span></div>`}).join('')
       :`<p class="td-empty td-pad">No ${TSCOPE==='collab'?'collaborated ':''}tasks under ${esc(TTAB)}.</p>`}</div>`;
 }
 const syncLine=()=>`<span class="td-sync"><i></i>${!(window.TTL_TASKS&&TTL_TASKS.live)?'Sample tasks for testing, not from Notion':'Synced with Notion'+(SYNCED?' at '+tFmt(SYNCED):'')}</span>`;
@@ -223,7 +232,7 @@ function pipeHTML(k){const [emo,title,sub,src,prop]=PIPE_DEF[k],rows=PIPE[k];
   const open=rows.filter(r=>!/closed/i.test(r.stage||''));
   return `<section class="td-card td-pipe nt"><div class="nt-h"><h2><span class="nt-emo">${emo}</span>${title}</h2><span class="nt-n">${open.length}</span>${syncLine()}</div>
     ${open.length?`<div class="nt-wrap"><div class="nt-row nt-head"><span>${svg(N_ICON.name,14)}Name</span><span>${svg(N_ICON.status,14)}${prop}</span><span>${svg(N_ICON.person,14)}Assign</span></div>
-      ${open.map(r=>`<div class="nt-row"><span class="nt-name">${esc(r.name)}</span><span><span class="npill n-${nCol(r.stage)}"><i></i>${esc(r.stage||'Not started')}</span></span><span class="nt-who">${r.coach?`<i>${esc(r.coach[0])}</i>${esc(r.coach)}`:''}</span></div>`).join('')}</div>`:'<p class="td-empty">Nothing open right now.</p>'}</section>`}
+      ${open.map(r=>`<div class="nt-row"><span class="nt-name">${window.TTL_NOTION&&r.board?`<button type="button" class="nt-open" data-nedit="${r.board}:${esc(r.id)}">${esc(r.name)}</button>`:esc(r.name)}${NBODY.has(r.id)?`<button type="button" class="nt-doc" data-nedit="${r.board}:${esc(r.id)}" data-nbody="1" aria-label="Read what is written inside" title="Has notes inside">📄</button>`:''}</span><span><span class="npill n-${nCol(r.stage)}"><i></i>${esc(r.stage||'Not started')}</span></span><span class="nt-who">${r.coach?`<i>${esc(r.coach[0])}</i>${esc(r.coach)}`:''}</span></div>`).join('')}</div>`:'<p class="td-empty">Nothing open right now.</p>'}</section>`}
 
 function needsHTML(){const {needs}=dashData();
   return `<section class="td-card td-needs" data-pop="needs"><div class="td-h"><h2>${TEAM_ON()?'Needs '+esc(VIEW):'Needs you'} today <em>${needs.length}</em></h2>${expandBtn('needs','Needs you today')}</div>
@@ -308,7 +317,8 @@ dash.addEventListener('click',e=>{
     Promise.resolve(window.TTL_TASKS&&TTL_TASKS.setDone&&TTL_TASKS.setDone(t.id,t.status==='Done')).catch(()=>{t.status=was;renderDash();toast('Could not update Notion. Try again.')});return}
   if(e.target.closest('[data-popclose]')){closePop();return}
   const cd=e.target.closest('[data-calday]');if(cd){CALDAY=+cd.dataset.calday;renderDash();return}
-  if(e.target.closest('.td-new')){if(window.TTL_TASKS&&TTL_TASKS.board)window.open(TTL_TASKS.board,'_blank','noopener');else toast('New tasks are added in Notion for now.');return}
+  const ne=e.target.closest('[data-nedit]');if(ne){const [k,id]=ne.dataset.nedit.split(/:(.*)/s);nEdit(k,id,!!ne.dataset.nbody);return}
+  if(e.target.closest('.td-new')){if(window.TTL_NOTION)nEdit('tasks',null);else if(window.TTL_TASKS&&TTL_TASKS.board)window.open(TTL_TASKS.board,'_blank','noopener');else toast('New tasks are added in Notion for now.');return}
   if(e.target.closest('.td-name,.td-prow,.td-ltr[data-open]')){if(POP){POP=null;renderDash()}return} // profile opens (handler below)
   // Anywhere else on a section (or its expand button) opens it as the centre pop-up.
   const pb=e.target.closest('[data-pop]');if(pb&&!e.target.closest('.td-pop')&&(e.target.closest('.td-exp,.tc-open')||!e.target.closest('button,a,input,select'))){
@@ -453,4 +463,94 @@ if(wl)wl.insertAdjacentHTML('afterbegin','<button type="button" class="linkbtn" 
 // Re-draw the dashboard when fresh data arrives.
 if(window.TTL_STORE)TTL_STORE.collection('edits').onSnapshot(()=>setTimeout(renderDash,0));
 route();
+/* ---------- Notion editor: open any Daily Task or Onboarding / Next Phase client, change it here, and it saves to Notion.
+   Every change is sent on its own the moment it is made (like Notion). The page's written content shows underneath, read-only. ---------- */
+const NB_LABEL={tasks:'Daily Task',onboarding:'Onboarding',renewal:'Next Phase'};
+const N_PROP_IC={title:'<path d="M4 18 9 6l5 12M6 14h6"/>',status:'<circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/>',select:'<circle cx="12" cy="12" r="8"/><path d="m9 11 3 3 3-3"/>',
+  date:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',people:'<circle cx="12" cy="9" r="3.5"/><path d="M5 19c1.5-4 12.5-4 14 0"/>',rich_text:'<path d="M5 7h14M5 12h14M5 17h9"/>'};
+let NE=null; // {k, id, row, schema, saving}
+const nRows=k=>k==='tasks'?(window.TTL_TASKS&&TTL_TASKS.live?TASKS||[]:[]):(PIPE[k]||[]);
+const nPeople=()=>{const m=new Map();[...(TASKS||[]),...(PIPE.onboarding||[]),...(PIPE.renewal||[])].forEach(r=>(r.whoIds||[]).forEach(u=>m.set(u.id,u.name)));return [...m].map(([id,name])=>({id,name}))};
+const nRich=r=>(r||[]).map(x=>{let h=esc(x.t).replace(/\n/g,'<br>');const a=x.a||{};if(a.code)h=`<code>${h}</code>`;if(a.bold)h=`<b>${h}</b>`;if(a.italic)h=`<i>${h}</i>`;if(a.strikethrough)h=`<s>${h}</s>`;if(a.underline)h=`<u>${h}</u>`;
+  if(x.href&&/^https?:/i.test(x.href))h=`<a href="${esc(x.href)}" target="_blank" rel="noopener">${h}</a>`;return h}).join('');
+function nBlocks(B){let h='',i=0;
+  while(i<B.length){const b=B[i];
+    if(b.type==='bulleted_list_item'||b.type==='numbered_list_item'){const t=b.type,tag=t==='bulleted_list_item'?'ul':'ol';let li='';while(i<B.length&&B[i].type===t){li+=`<li>${nRich(B[i].rich)}${B[i].children?nBlocks(B[i].children):''}</li>`;i++}h+=`<${tag}>${li}</${tag}>`;continue}
+    const kids=b.children?nBlocks(b.children):'';
+    switch(b.type){
+      case 'paragraph':h+=b.rich&&b.rich.length?`<p>${nRich(b.rich)}</p>${kids}`:'<p class="nb-gap"></p>';break;
+      case 'heading_1':h+=`<h3 class="nb-h1">${nRich(b.rich)}</h3>${kids}`;break;
+      case 'heading_2':h+=`<h4 class="nb-h2">${nRich(b.rich)}</h4>${kids}`;break;
+      case 'heading_3':h+=`<h5 class="nb-h3">${nRich(b.rich)}</h5>${kids}`;break;
+      case 'to_do':h+=`<div class="nb-todo${b.checked?' on':''}"><span>${b.checked?'✓':''}</span><div>${nRich(b.rich)}${kids}</div></div>`;break;
+      case 'toggle':h+=`<details class="nb-tg"><summary>${nRich(b.rich)}</summary>${kids||'<p class="nb-mut">Empty toggle</p>'}</details>`;break;
+      case 'quote':h+=`<blockquote>${nRich(b.rich)}${kids}</blockquote>`;break;
+      case 'callout':h+=`<div class="nb-call"><span>${esc(b.icon||'💡')}</span><div>${nRich(b.rich)}${kids}</div></div>`;break;
+      case 'code':h+=`<pre>${esc((b.rich||[]).map(x=>x.t).join(''))}</pre>`;break;
+      case 'divider':h+='<hr>';break;
+      case 'image':h+=b.src?`<figure><img src="${esc(b.src)}" alt="${esc(b.caption||'Image')}" loading="lazy">${b.caption?`<figcaption>${esc(b.caption)}</figcaption>`:''}</figure>`:'';break;
+      case 'bookmark':case 'embed':case 'link_preview':case 'video':case 'file':case 'pdf':h+=b.href?`<p><a href="${esc(b.href)}" target="_blank" rel="noopener">🔗 ${esc(b.href.length>80?b.href.slice(0,80)+'…':b.href)}</a></p>`:'';break;
+      case 'child_page':h+=`<p class="nb-mut">📄 ${esc(b.title||'Sub-page')} (open in Notion)</p>`;break;
+      case 'child_database':h+=`<p class="nb-mut">🗂️ ${esc(b.title||'Database')} (open in Notion)</p>`;break;
+      case 'table':h+=`<table class="nb-tbl">${(b.children||[]).map(r=>`<tr>${(r.cells||[]).map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table>`;break;
+      case 'column_list':case 'column':case 'synced_block':h+=kids;break;
+      default:h+=`<p class="nb-mut">Part of this page only shows in Notion.</p>`}
+    i++}
+  return h}
+function nField(f,row,isNew){const v=row?row.p[f.name]:(f.name==='Status'?'Not started':''),ic=svg(N_PROP_IC[f.type]||N_PROP_IC.select,15);
+  let c='';
+  if(f.type==='status'||f.type==='select')c=`<select data-nf="${esc(f.name)}">${f.type==='select'?`<option value="">Empty</option>`:''}${f.options.map(o=>`<option ${o.name===v?'selected':''}>${esc(o.name)}</option>`).join('')}</select>`;
+  else if(f.type==='date')c=`<input type="date" data-nf="${esc(f.name)}" value="${esc(v||'')}">`;
+  else if(f.type==='rich_text')c=`<textarea data-nf="${esc(f.name)}" rows="2" placeholder="Empty">${esc(v||'')}</textarea>`;
+  else if(f.type==='people'){const on=new Set(row?v:(isNew||[]));c=`<div class="ne-ppl" data-nf="${esc(f.name)}">${nPeople().map(u=>`<button type="button" data-npid="${u.id}" aria-pressed="${on.has(u.id)}"><i>${esc(u.name[0])}</i>${esc(u.name)}</button>`).join('')}</div>`}
+  else return '';
+  return `<div class="ne-row"><span class="ne-l">${ic}${esc(f.name)}</span><span class="ne-v">${c}</span></div>`}
+function nRender(){const box=document.getElementById('nEd');if(!box||!NE)return;const {k,row,schema}=NE,isNew=!row;
+  const fields=(schema||[]).filter(f=>f.type!=='title');
+  const order=k==='tasks'?['Status','Due Date','Assign']:[k==='onboarding'?'Onboarding Process':'Renewal Process','Assign','Start Date','Plan completion Date','Payment','App Setup','Questionnaire','Status','Notes'];
+  fields.sort((a,b)=>(order.indexOf(a.name)+1||99)-(order.indexOf(b.name)+1||99));
+  box.querySelector('.ne-card').innerHTML=`<div class="ne-top"><span class="ne-kind">${esc(NB_LABEL[k])}</span>${row&&row.url?`<a class="ne-link" href="${esc(row.url)}" target="_blank" rel="noopener">Open in Notion ↗</a>`:''}<button type="button" class="ne-x" data-nclose aria-label="Close">${svg('<path d="M6 6l12 12M18 6 6 18"/>',18)}</button></div>
+    <input class="ne-title" data-nf="Name" value="${esc(row?row.title:'')}" placeholder="${isNew?'Task name, e.g. Riya – send revised meal plan':'Untitled'}" aria-label="Name">
+    ${schema?`<div class="ne-props">${fields.map(f=>nField(f,row,NE.defaultWho)).join('')}</div>`:'<p class="nb-mut">Loading…</p>'}
+    ${isNew?`<div class="ne-actions"><button type="button" class="ne-create" data-ncreate>Add to Notion</button></div>`:`<div class="ne-sec"><h4>Page content</h4><div class="ne-body" id="neBody">${NE.blocks?NE.blocks.length?nBlocks(NE.blocks):'<p class="nb-mut">Nothing written inside this page yet.</p>':'<p class="nb-mut">Loading what is written inside…</p>'}</div><p class="ne-foot">To write or change the page content, use <b>Open in Notion</b>. Everything above saves to Notion as soon as you change it.</p></div>`}
+    <div class="ne-status" aria-live="polite">${esc(NE.msg||'')}</div>`;
+}
+async function nEdit(k,id,toBody){
+  let box=document.getElementById('nEd');
+  if(!box){box=document.createElement('div');box.id='nEd';box.className='ne-wrap';box.innerHTML='<div class="ne-scrim" data-nclose></div><div class="ne-card" role="dialog" aria-modal="true" aria-label="Notion item"></div>';document.body.appendChild(box);
+    box.addEventListener('click',nClick);box.addEventListener('change',nChange);box.addEventListener('focusout',nBlur);box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('ne-title')){e.preventDefault();e.target.blur()}})}
+  const row=id?nRows(k).find(r=>String(r.id)===String(id)):null;if(id&&!row)return;
+  NE={k,id,row,schema:null,blocks:null,msg:'',defaultWho:null};box.hidden=false;document.body.classList.add('ne-lock');nRender();
+  try{const S=await TTL_NOTION.schema();if(!NE||NE.id!==id)return;NE.schema=S[k];
+    if(!row){const me=nPeople().find(u=>u.name===VIEW);NE.defaultWho=TSCOPE==='collab'?nPeople().map(u=>u.id):(me?[me.id]:[])}
+    nRender();if(!row)box.querySelector('.ne-title').focus()}catch(_){NE.msg='Could not reach Notion. Close and try again.';nRender();return}
+  if(row){try{const b=await TTL_NOTION.body(id);if(!NE||NE.id!==id)return;NE.blocks=b.blocks||[];const nb=document.getElementById('neBody');if(nb)nb.innerHTML=NE.blocks.length?nBlocks(NE.blocks):'<p class="nb-mut">Nothing written inside this page yet.</p>';if(toBody)document.getElementById('neBody')?.scrollIntoView({block:'start',behavior:'smooth'})}catch(_){if(NE&&NE.id===id){NE.blocks=[];const nb=document.getElementById('neBody');if(nb)nb.innerHTML='<p class="nb-mut">Could not load the page content. Use Open in Notion.</p>'}}}
+}
+function nClose(){const box=document.getElementById('nEd');if(box)box.hidden=true;document.body.classList.remove('ne-lock');NE=null}
+// Puts a saved Notion row back into the Dashboard's lists, so the board behind the editor matches straight away.
+function nApply(k,row,nr){Object.assign(row,nr);if(k==='tasks'){row.status=nr.p['Status']||'Not started';row.due=nr.p['Due Date']||'Undecided'}
+  else{row.name=nr.title;row.stage=nr.p[k==='onboarding'?'Onboarding Process':'Renewal Process']||'Not started';row.coach=nr.who.join(', ');row.payment=nr.p['Payment']||''}}
+async function nSave(name,value){if(!NE)return;const {k,row}=NE;if(!row){return}
+  const old=row.p[name];if(JSON.stringify(old)===JSON.stringify(value))return;
+  NE.msg='Saving to Notion…';nStatus();
+  try{const r=await TTL_NOTION.update(row.id,{[name]:value});nApply(k,row,r.row);if(k==='tasks'&&TTL_TASKS.live){TASKS=await TTL_TASKS.list(VIEW)} // re-sorts from the updated copy, no extra Notion call
+    if(NE&&NE.row===row){NE.msg='Saved to Notion ✓';nStatus()}renderDash()}
+  catch(_){if(NE&&NE.row===row){NE.msg='Could not save. Check your connection and try again.';nRender()}}}
+const nStatus=()=>{const s=document.querySelector('#nEd .ne-status');if(s&&NE)s.textContent=NE.msg};
+function nChange(e){const el=e.target.closest('[data-nf]');if(!el||!NE||!NE.row||el.tagName==='TEXTAREA'||el.classList.contains('ne-title'))return;nSave(el.dataset.nf,el.value)}
+function nBlur(e){const el=e.target;if(!NE||!NE.row)return;
+  if(el.classList.contains('ne-title')){const v=el.value.trim();if(!v){el.value=NE.row.title;return}if(v!==NE.row.title)nSave('Name',v)}
+  else if(el.tagName==='TEXTAREA'&&el.dataset.nf)nSave(el.dataset.nf,el.value)}
+async function nClick(e){
+  if(e.target.closest('[data-nclose]')){nClose();return}
+  const pb=e.target.closest('[data-npid]');if(pb){pb.setAttribute('aria-pressed',pb.getAttribute('aria-pressed')!=='true');
+    if(NE&&NE.row){const g=pb.closest('[data-nf]');nSave(g.dataset.nf,[...g.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.npid))}return}
+  if(e.target.closest('[data-ncreate]')&&NE&&!NE.row){const box=document.getElementById('nEd'),name=box.querySelector('.ne-title').value.trim();if(!name){box.querySelector('.ne-title').focus();NE.msg='Give the task a name first.';nStatus();return}
+    const set={Name:name};box.querySelectorAll('.ne-props [data-nf]').forEach(el=>{if(el.classList.contains('ne-ppl'))set[el.dataset.nf]=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.npid);else if(el.value!=='')set[el.dataset.nf]=el.value});
+    const btn=e.target.closest('[data-ncreate]');btn.disabled=true;NE.msg='Adding to Notion…';nStatus();
+    try{const r=await TTL_NOTION.create(set);TTL_NOTION.addTask(r.row);TASKS=await TTL_TASKS.list(VIEW);nClose();renderDash();toast('Task added to Notion ✓')}
+    catch(_){btn.disabled=false;NE.msg='Could not add the task. Try again.';nStatus()}}
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&NE)nClose()});
 })();
+
