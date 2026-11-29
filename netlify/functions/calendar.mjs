@@ -25,7 +25,7 @@ export default async req => {
   const src = process.env['GCAL_' + coach.toUpperCase()];
   if (!src) return json({ error: 'not_configured' }, 404);
   try {
-    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(src.trim())) return json({ error: 'bad_link' }, 502);
+    if (!/^https:\/\/script\.google\.com\/(a\/macros\/[^/]+|macros)\/s\/[^/]+\/exec/.test(src.trim())) return json({ error: 'bad_link' }, 502);
     const r = await fetch(src.trim(), { redirect: 'follow' });
     const text = await r.text();
     let ev; try { ev = JSON.parse(text); } catch { return json({ error: /accounts\.google\.com|sign in|ServiceLogin/i.test(text) ? 'not_public' : 'not_json', status: r.status }, 502); }
