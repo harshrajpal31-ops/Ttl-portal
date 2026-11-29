@@ -481,3 +481,4 @@ body.ne-lock{overflow:hidden}
 .tc-ref.spin svg{animation:tcspin .8s linear infinite}
 @keyframes tcspin{to{transform:rotate(360deg)}}
 .td-soon .tc-ref{margin-left:auto;margin-right:8px}
+.tc-sub{display:inline-flex;align-items:center;gap:2px}

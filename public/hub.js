@@ -108,6 +108,7 @@ async function loadBodies(){if(!window.TTL_NOTION||Date.now()-NBODY_AT<60000)ret
   const got=await Promise.all(['tasks','pipe'].map(k=>TTL_NOTION.bodies(k).catch(()=>null)));if(got.every(x=>!x)){NBODY_AT=0;return}
   NBODY=new Set(got.flat().filter(Boolean));if(!dash.hidden)renderDash()}
 // Calls change all day, so they reload on their own: the ↻ button, and every 10 minutes while the Dashboard is open.
+const calRef=()=>`<button type="button" class="tc-ref${CALLS_BUSY?' spin':''}" data-calref aria-label="Refresh calendar" title="Refresh calendar${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}">${svg('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',15)}</button>`;
 async function loadCalls(){if(!window.TTL_CALLS)return;CALLS_BUSY=true;
   try{const L=await TTL_CALLS.list(new Date(),7,VIEW);CALLS=L.map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start);CALLS_ERR='';CALLS_AT=new Date()}
   catch(e){CALLS_ERR=e&&e.message||'calendar';if(!CALLS_AT)CALLS=null}finally{CALLS_BUSY=false}}
@@ -147,19 +148,19 @@ function callsHTML(){
 const CAL_WHY={not_configured:n=>`${n}'s calendar link is not in Netlify yet (GCAL_${n.toUpperCase()}).`,bad_link:n=>`GCAL_${n.toUpperCase()} in Netlify is not a calendar script link. It should start with https://script.google.com/ and end in /exec.`,
   not_public:()=>'Google asked for a sign-in, so the calendar script is not open to the portal. In the script: Deploy → Manage deployments → Edit → Who has access: Anyone → Deploy.',not_json:()=>'The calendar script answered, but not with a list of events. Check the code was pasted in full and deployed as a Web app.',
   not_signed_in:()=>'Sign-in was not ready. Refresh the page.'};
-  if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calls</h2>${CALLS_ERR?'<button type="button" class="tc-ref${CALLS_BUSY?\' spin\':\'\'}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?\' · updated \'+tFmt(CALLS_AT):\'\'}">${svg(\'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>\',15)}</button>':''}<span class="td-tag">${CALLS_ERR?'Not connected':'Connecting next'}</span></div><p>${CALLS_ERR&&CAL_WHY[CALLS_ERR]?esc(CAL_WHY[CALLS_ERR](VIEW)):CALLS_ERR?'Could not load the calendar ('+esc(CALLS_ERR)+'). Try again in a minute.':`Today's calls from your calendar, with a full calendar for the next 7 days.`}</p></section>`;
+  if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calendar</h2>${CALLS_ERR?calRef():''}<span class="td-tag">${CALLS_ERR?'Not connected':'Connecting next'}</span></div><p>${CALLS_ERR&&CAL_WHY[CALLS_ERR]?esc(CAL_WHY[CALLS_ERR](VIEW)):CALLS_ERR?'Could not load the calendar ('+esc(CALLS_ERR)+'). Try again in a minute.':`Today's calls and events from your calendar, with a full calendar for the next 7 days.`}</p></section>`;
   const D=days7(),on=k=>CALLS.filter(c=>istDay(c.start)===k),td=on(D[0].key),tm=on(D[1].key);
   return `<section class="td-card td-cal tc" data-pop="calls"><div class="tc-head"><div class="tc-date"><span>${D[0].long.split(',')[0].toUpperCase()}</span><b>${D[0].d}</b></div>
-      <div class="tc-acts"><span>${TEAM_ON()?esc(VIEW)+' · ':''}${td.length} call${td.length===1?'':'s'}</span><button type="button" class="tc-ref${CALLS_BUSY?' spin':''}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}">${svg('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',15)}</button><button type="button" class="tc-open" data-pop="calls">${svg(I.cal,15)} Full calendar</button></div></div>
-    ${td.length?`<div class="tc-list">${td.map(c=>callRow(c)).join('')}<div class="tc-pad"></div></div>`:`<div class="tc-none">${CONFETTI}<b>No calls today</b><span>A clear day. Good time to catch up on reviews.</span></div>`}
-    <div class="tc-foot"><span>${td.length>3?`${svg('<path d="M12 5v14M6 13l6 6 6-6"/>',12)} Scroll for ${td.length-3} more`:''}</span><span>Tomorrow: ${tm.length?tm.length+' call'+(tm.length===1?'':'s'):'no calls'}</span></div>
+      <div class="tc-acts"><span>${TEAM_ON()?esc(VIEW)+' · ':''}${td.length} event${td.length===1?'':'s'}</span><button type="button" class="tc-ref${CALLS_BUSY?' spin':''}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}">${svg('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',15)}</button><button type="button" class="tc-open" data-pop="calls">${svg(I.cal,15)} Full calendar</button></div></div>
+    ${td.length?`<div class="tc-list">${td.map(c=>callRow(c)).join('')}<div class="tc-pad"></div></div>`:`<div class="tc-none">${CONFETTI}<b>Nothing on the calendar today</b><span>A clear day. Good time to catch up on reviews.</span></div>`}
+    <div class="tc-foot"><span>${td.length>3?`${svg('<path d="M12 5v14M6 13l6 6 6-6"/>',12)} Scroll for ${td.length-3} more`:''}</span><span>Tomorrow: ${tm.length?tm.length+' event'+(tm.length===1?'':'s'):'nothing'}</span></div>
   </section>`;
 }
 function calendarInner(){
   const D=days7(),on=k=>CALLS.filter(c=>istDay(c.start)===k),sel=D[CALDAY],sc=on(sel.key);
   return `<div class="tc-days">${D.map((d,i)=>`<button type="button" data-calday="${i}" class="${i===CALDAY?'sel':''}${i===0?' today':''}" aria-label="${d.long}"><span>${d.dow}</span><b>${d.d}</b><i>${on(d.key).slice(0,3).map(()=>'<u></u>').join('')}</i></button>`).join('')}</div>
-    <div class="tc-dh"><b>${sel.long}</b><span>${sc.length?sc.length+' call'+(sc.length===1?'':'s'):''}</span></div>
-    <div class="tc-dl">${sc.length?sc.map(c=>callRow(c,true)).join(''):`<div class="tc-none">${CONFETTI}<b>No calls this day</b><span>A clear day. Good time to catch up on reviews.</span></div>`}</div>`;
+    <div class="tc-dh"><b>${sel.long}</b><span>${sc.length?sc.length+' event'+(sc.length===1?'':'s'):''}</span></div>
+    <div class="tc-dl">${sc.length?sc.map(c=>callRow(c,true)).join(''):`<div class="tc-none">${CONFETTI}<b>Nothing on the calendar this day</b><span>A clear day. Good time to catch up on reviews.</span></div>`}</div>`;
 }
 function dashData(){
   const pool=CLIENTS.filter(c=>c.coach===VIEW);
@@ -187,7 +188,7 @@ function popHTML(){
   if(!POP)return '';
   const {needs,tagged}=dashData();let title='',sub='',body='';
   if(POP==='tasks'&&TASKS){title=esc(whose())+' tasks';sub=syncLine();body=`<div class="td-tasks td-inpop">${tasksInner()}<button type="button" class="td-new">+ New task</button></div>`}
-  else if(POP==='calls'&&CALLS){title='Calls';sub=`<span class="td-sub">Next 7 days${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}</span>`+'<button type="button" class="tc-ref${CALLS_BUSY?\' spin\':\'\'}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?\' · updated \'+tFmt(CALLS_AT):\'\'}">${svg(\'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>\',15)}</button>';body=calendarInner()}
+  else if(POP==='calls'&&CALLS){title='Calendar';sub=`<span class="td-sub tc-sub">Next 7 days${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}${calRef()}</span>`;body=calendarInner()}
   else if(POP==='needs'){title=`${TEAM_ON()?'Needs '+esc(VIEW):'Needs you'} today <em>${needs.length}</em>`;sub=`<span class="td-sub">Waiting on ${TEAM_ON()?esc(VIEW):'you'}. Tap a row to open the client.</span>`;
     body=needs.length?`<div class="td-plist">${needs.map(c=>`<button type="button" class="td-prow" data-open="${c.id}"><span class="td-ini">${ini(c)}</span><span class="td-pn"><b>${esc(c.name)}</b><span>Coach ${esc(c.coach)}${c.week?' · Week '+c.week:''}</span></span><span class="td-pst">${esc(c.comp)}</span>${c.sheet&&c.sheet.ciAction?`<span class="td-pst alt">${esc(c.sheet.ciAction)}</span>`:''}</button>`).join('')}</div>`:'<p class="td-empty td-pad">Nobody is waiting on you right now.</p>'}
   else if(POP==='watch'){title='Watch list';sub='<span class="td-sub">Clients the tags picked up, with the reason</span>';
@@ -261,7 +262,7 @@ function watchHTML(){const {tagged}=dashData();
 
 /* ---------- Widgets: a 12-column grid each coach can rearrange and resize (wide screens). Saved on this device, per coach. ---------- */
 const W_HTML={tasks:()=>tasksHTML(),ladder:()=>ladderHTML(),checkin:()=>checkinHTML(),timer:()=>timerHTML(),expiring:()=>expiringHTML(),onboarding:()=>pipeHTML('onboarding'),renewal:()=>pipeHTML('renewal'),calls:()=>callsHTML(),needs:()=>needsHTML(),watch:()=>watchHTML()};
-const W_NAME={tasks:'Tasks',ladder:'Escalations',checkin:'Check-in status',timer:'Timer',expiring:'Expiring soon',onboarding:'Onboarding',renewal:'Next phase',calls:'Calls',needs:'Needs you today',watch:'Watch list'};
+const W_NAME={tasks:'Tasks',ladder:'Escalations',checkin:'Check-in status',timer:'Timer',expiring:'Expiring soon',onboarding:'Onboarding',renewal:'Next phase',calls:'Calendar',needs:'Needs you today',watch:'Watch list'};
 const W_DEF=[['checkin',3,6],['tasks',5,6],['ladder',4,6],['timer',2,4],['calls',4,4],['needs',6,4],['expiring',4,5],['onboarding',4,5],['renewal',4,5],['watch',12,4]];
 const W_MIN={tasks:[4,4],ladder:[3,3],checkin:[2,3],timer:[2,3],expiring:[3,3],onboarding:[3,3],renewal:[3,3],calls:[3,4],needs:[3,3],watch:[4,3]};
 const W_ROW=56,W_GAP=16,LKEY='ttl-dash-layout-v1-'+WHO;
@@ -323,7 +324,7 @@ dash.addEventListener('pointerdown',e=>{
 const openPop=k=>{POP=k;POPNEW=true;if(k==='calls')CALDAY=0;renderDash()};
 const closePop=()=>{POP=null;renderDash()};
 dash.addEventListener('click',e=>{
-  if(e.target.closest('[data-calref]')){if(!CALLS_BUSY){CALLS_BUSY=true;renderDash();loadCalls().then(()=>{renderDash();toast(CALLS_ERR?'Could not refresh the calendar.':'Calls updated ✓')})}return}
+  if(e.target.closest('[data-calref]')){if(!CALLS_BUSY){CALLS_BUSY=true;renderDash();loadCalls().then(()=>{renderDash();toast(CALLS_ERR?'Could not refresh the calendar.':'Calendar updated ✓')})}return}
   if(e.target.closest('[data-tfnow]')){tfPull();return}
   if(e.target.closest('[data-tfopen]')){tfOpen();return}
   if(e.target.closest('[data-layedit]')){EDITL=!EDITL;POP=null;renderDash();return}
