@@ -100,6 +100,7 @@ if(SAMPLE){
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
 let NBODY=new Set(),NBODY_AT=0,NSCHEMA=null;
+let TFP=[],TF_BUSY=false,TF_SUM_AT=0; // Typeform: forms waiting for a client, a check running, last background summary run
 // A pill in the list that is also a dropdown: tap it, pick a value, it saves to Notion.
 function nPick(k,row,name,pill){const f=NSCHEMA&&k&&(NSCHEMA[k]||[]).find(x=>x.name===name);if(!f||!row||!row.p)return pill;
   return `<label class="npick" title="Change ${esc(name)}">${pill}<b aria-hidden="true">▾</b><select data-nin="${k}" data-nid="${esc(row.id)}" data-nname="${esc(name)}" aria-label="${esc(name)}">${f.options.map(o=>`<option ${o.name===row.p[name]?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>`}
@@ -276,10 +277,11 @@ function renderDash(){
   <button type="button" class="td-back" data-go="home">${svg(I.back,14)}Home</button>
   <header class="td-head">
     <div class="td-hi"><div class="th-date">${today()}</div><h1>${greet()}, ${esc(WHO)}</h1></div>
-    <div class="td-tools">${EDITL?'<button type="button" class="td-edit ghost" data-layreset>Reset layout</button>':''}<button type="button" class="td-edit${EDITL?' on':''}" data-layedit>${EDITL?'Done':svg(GRIP,15)+'Edit layout'}</button>
+    <div class="td-tools">${EDITL?'<button type="button" class="td-edit ghost" data-layreset>Reset layout</button>':''}${EDITL?'':`<button type="button" class="td-edit" data-tfnow ${TF_BUSY?'disabled':''}>${TF_BUSY?'Checking Typeform…':'↻ Check Typeform'}</button>`}<button type="button" class="td-edit${EDITL?' on':''}" data-layedit>${EDITL?'Done':svg(GRIP,15)+'Edit layout'}</button>
     ${IS_OWNER&&team().length?`<div class="seg td-seg" role="group" aria-label="Whose day"><button type="button" data-team="0" aria-pressed="${!TEAM_ON()}">My day</button><button type="button" data-team="1" aria-pressed="${TEAM_ON()}">Team</button></div>`:''}</div>
   </header>
   ${TEAM_ON()?`<div class="td-team" role="group" aria-label="Team member"><span class="td-sub">Viewing</span>${team().map(n=>`<button type="button" class="td-coach" data-coach="${esc(n)}" aria-pressed="${n===VIEW}"><span class="td-ini">${esc(n[0])}</span>${esc(n)}<em>${CLIENTS.filter(c=>c.coach===n).length} clients</em></button>`).join('')}</div>`:''}
+  ${TFP.length&&!EDITL?`<button type="button" class="tf-ban" data-tfopen>📥 <b>${TFP.length} Typeform form${TFP.length===1?'':'s'} need${TFP.length===1?'s':''} a client</b><span>The portal could not tell who sent ${TFP.length===1?'it':'them'}. Tap to choose.</span></button>`:''}
   ${EDITL?'<p class="td-edithint">Drag a section to move it. Drag its bottom-right corner to resize it. The others make room.</p>':''}
   <div class="td-grid${EDITL?' edit':''}">${LAY.map(w=>`<div class="tw" data-w="${w.id}" style="--w:${w.w};--h:${w.h}">${W_HTML[w.id]()}${EDITL?`<div class="tw-veil"><span class="tw-grip">${svg(GRIP,16)}${W_NAME[w.id]}</span></div><span class="tw-size" aria-hidden="true"></span>`:''}</div>`).join('')}</div>
 </div>${popHTML()}`;
@@ -313,6 +315,8 @@ dash.addEventListener('pointerdown',e=>{
 const openPop=k=>{POP=k;POPNEW=true;if(k==='calls')CALDAY=0;renderDash()};
 const closePop=()=>{POP=null;renderDash()};
 dash.addEventListener('click',e=>{
+  if(e.target.closest('[data-tfnow]')){tfPull();return}
+  if(e.target.closest('[data-tfopen]')){tfOpen();return}
   if(e.target.closest('[data-layedit]')){EDITL=!EDITL;POP=null;renderDash();return}
   if(e.target.closest('[data-layreset]')){if(confirm('Put every section back to the default place and size? Your saved layout will be replaced.')){LAY=defLay();saveLay();renderDash()}return}
   if(EDITL&&e.target.closest('.td-grid'))return;
@@ -393,6 +397,7 @@ function mtRender(){const list=TTL_STORE.coaches().filter(n=>n!==OWNER),n=MT.nam
   if(MT.step===0)body=`<h2 id="mtT">Manage team</h2><p class="mt-sub">Only you can add or remove a coach. A new coach gets the same set-up as Shrutika: their own sheets, Dashboard and place in the team chat.</p>
     <form class="mt-add" id="mtAdd"><label for="mtName">Add a coach</label><div><input class="mt-in" id="mtName" autocomplete="off" maxlength="24" placeholder="First name, e.g. Aditi"><button type="submit" class="mt-b go">Add coach</button></div><p class="mt-err" id="mtErr" role="alert"></p></form>
     <div class="mt-list">${list.length?list.map(x=>`<div class="mt-row"><span class="td-ini">${esc(x[0])}</span><span class="mt-n"><b>${esc(x)}</b><em>Coach · ${TTL_STORE.clientsOf(x)} active clients</em></span><button type="button" class="mt-pin" data-mtpin="${esc(x)}">Reset PIN</button><button type="button" class="mt-del" data-mtdel="${esc(x)}">Delete</button></div>`).join(''):'<p class="mt-sub">There are no other coaches.</p>'}</div>
+    <div class="mt-tf"><b>Typeform</b><span>Forms come into the portal the moment they are submitted. Switch this on once; switch it on again if you add a new form.</span><button type="button" class="mt-b go" data-mthooks>Switch on instant updates</button></div>
     <div class="mt-f"><button type="button" class="mt-b" data-mtclose>Close</button></div>`;
   else if(MT.step===1&&cnt>0)body=`<h2 id="mtT">${esc(n)} still has ${cnt} active client${cnt===1?'':'s'}</h2><p class="mt-sub">Move ${cnt===1?'that client':'those clients'} to another coach on the Sheet first, or move them to Expired and hold. Then come back and delete ${esc(n)}.</p>
     <div class="mt-f"><button type="button" class="mt-b" data-mtback>Back</button></div>`;
@@ -440,7 +445,7 @@ function show(r){
   if(XOPEN)XS.close();
   home.hidden=r!=='home';dash.hidden=r!=='dashboard';qc.hidden=false;if(!qc.firstChild){qcRender();const t=qcTags();if(t.length){t.forEach(m=>QC_TOLD.add(m.id));qcBanner(t[t.length-1])}}wrap.style.display=r==='portal'?'':'none';
   if(r==='home'){document.getElementById('thDate').textContent=today();document.getElementById('thHi').textContent=greet()+', '+WHO;document.getElementById('thCount').textContent=mine().length+' of your clients · '+CLIENTS.length+' in total'}
-  if(r==='dashboard'){renderDash();loadFeeds()}
+  if(r==='dashboard'){renderDash();loadFeeds();if(typeof tfLoad==='function')tfLoad()}
   if(r!=='sheet')FROM=r;
   window.scrollTo(0,0);
 }
@@ -563,5 +568,39 @@ async function nClick(e){
     catch(_){btn.disabled=false;NE.msg='Could not add the task. Try again.';nStatus()}}
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&NE)nClose()});
+/* ---------- Typeform: forms arrive by themselves (instant updates + a nightly safety check). Here: "Check Typeform" now,
+   the list of forms the portal could not match to a client, and quietly finishing summaries when the Dashboard opens. ---------- */
+const tfApi=async(body)=>{const token=window.TTL_TOKEN?await TTL_TOKEN():'';const r=await fetch('/api/typeform-sync'+(body?'':'?op=pending'),body?{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+token},body:JSON.stringify(body)}:{headers:{authorization:'Bearer '+token}});
+  const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||'typeform');return b};
+async function tfLoad(){try{TFP=await tfApi();if(!dash.hidden)renderDash();if(document.getElementById('tfM')&&!document.getElementById('tfM').hidden)tfPaint()}catch(_){}
+  // Summaries still missing are written in the background, a few at a time, while someone has the Dashboard open.
+  if(Date.now()-TF_SUM_AT>10*60e3){TF_SUM_AT=Date.now();try{let n=0;for(let i=0;i<5;i++){const r=await tfApi({op:'summaries'});if(!r.summaries)break;n+=r.summaries}if(n&&window.TTL_STORE)TTL_STORE.reload().catch(()=>{})}catch(_){}}}
+async function tfPull(){if(TF_BUSY)return;TF_BUSY=true;renderDash();
+  try{const r=await tfApi({op:'pull'});const bits=[];if(r.saved)bits.push(`${r.saved} new form${r.saved===1?'':'s'} saved`);if(r.held)bits.push(`${r.held} need${r.held===1?'s':''} a client`);if(r.summaries)bits.push(`${r.summaries} summar${r.summaries===1?'y':'ies'} written`);
+    toast(bits.length?'Typeform: '+bits.join(' · '):'Typeform: nothing new');if((r.saved||r.summaries)&&window.TTL_STORE)await TTL_STORE.reload().catch(()=>{});await tfLoad()}
+  catch(e){toast(e.message==='not_configured'?'Typeform is not connected yet.':'Could not reach Typeform. Try again.')}
+  finally{TF_BUSY=false;if(!dash.hidden)renderDash()}}
+const tfM=document.createElement('div');tfM.id='tfM';tfM.className='ne-wrap';tfM.hidden=true;tfM.innerHTML='<div class="ne-scrim" data-tfclose></div><div class="ne-card tf-card" role="dialog" aria-modal="true" aria-labelledby="tfT"></div>';document.body.appendChild(tfM);
+const tfDate=d=>d?new Date(d).toLocaleDateString('en-IN',{day:'numeric',month:'short',timeZone:'Asia/Kolkata'}):'';
+function tfPaint(){const opts=[...CLIENTS,...(typeof XCL!=='undefined'?XCL:[])].sort((a,b)=>a.name.localeCompare(b.name)).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}${c.expired?' (expired)':''} · ${esc(c.coach||'')}</option>`).join('');
+  tfM.querySelector('.ne-card').innerHTML=`<div class="ne-top"><span class="ne-kind">Typeform</span><button type="button" class="ne-x" data-tfclose aria-label="Close">${svg('<path d="M6 6l12 12M18 6 6 18"/>',18)}</button></div>
+    <h2 id="tfT" class="tf-h">Forms that need a client</h2><p class="tf-sub">The portal never guesses. Pick who sent each form and it is saved to that client, with its summary.</p>
+    ${TFP.length?TFP.map(f=>`<div class="tf-row" data-tftok="${esc(f.token)}" data-tfform="${esc(f.form_id)}"><div class="tf-what"><b>${esc(f.typed||'No name')}</b><span>${esc(f.form)} · ${tfDate(f.submitted_at)}</span><em>${esc(f.why||'')}</em></div>
+      <div class="tf-do"><select aria-label="Client for this form"><option value="">Choose client…</option>${opts}</select><button type="button" class="mt-b go" data-tfsave>Save</button><button type="button" class="mt-b" data-tfdrop title="Remove from this list. The form stays in Typeform.">Ignore</button></div></div>`).join(''):'<p class="nb-mut">All forms are matched. Nothing waiting.</p>'}`}
+function tfOpen(){tfPaint();tfM.hidden=false;document.body.classList.add('ne-lock')}
+tfM.addEventListener('click',async e=>{
+  if(e.target.closest('[data-tfclose]')){tfM.hidden=true;document.body.classList.remove('ne-lock');return}
+  const row=e.target.closest('.tf-row');if(!row)return;const tok=row.dataset.tftok;
+  if(e.target.closest('[data-tfsave]')){const cid=row.querySelector('select').value;if(!cid){row.querySelector('select').focus();return}
+    const b=e.target.closest('[data-tfsave]');b.disabled=true;b.textContent='Saving…';
+    try{const r=await tfApi({op:'assign',token:tok,form_id:row.dataset.tfform,client_id:cid});toast(`Saved to ${r.client||'the client'} ✓`);TFP=TFP.filter(f=>f.token!==tok);tfPaint();if(window.TTL_STORE)TTL_STORE.reload().catch(()=>{});renderDash()}
+    catch(_){b.disabled=false;b.textContent='Save';toast('Could not save. Try again.')}return}
+  if(e.target.closest('[data-tfdrop]')){if(!confirm('Remove this form from the list? It stays in Typeform, but it will not be saved to any client.'))return;
+    try{await tfApi({op:'dismiss',token:tok});TFP=TFP.filter(f=>f.token!==tok);tfPaint();renderDash()}catch(_){toast('Could not remove it. Try again.')}}
+});
+mt.addEventListener('click',async e=>{const b=e.target.closest('[data-mthooks]');if(!b)return;b.disabled=true;b.textContent='Switching on…';
+  try{const r=await tfApi({op:'hooks'});const bad=r.hooks.filter(h=>!h.ok);b.textContent=bad.length?`On for ${r.hooks.length-bad.length} of ${r.hooks.length} forms`:'Instant updates are on ✓';
+    if(bad.length)toast(bad[0].status===403?'The Typeform key needs "Webhooks: Read and Write". Make a new key with it.':`Could not switch on ${bad.length} form${bad.length===1?'':'s'}.`)}
+  catch(err){b.disabled=false;b.textContent='Switch on instant updates';toast(err.message==='not_configured'?'Add the Typeform key in Netlify first.':'Could not reach Typeform. Try again.')}});
 })();
 

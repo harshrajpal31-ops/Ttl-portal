@@ -460,3 +460,17 @@ body.ne-lock{overflow:hidden}
 .k-gd{--k:#3F8FE0;--kb:#E6F1FC;--kf:#235C99}
 .k-sp{--k:#B8860B;--kb:#FBF2DC;--kf:#7A5A08}
 .k-ot{--k:#8A8F98;--kb:#F1F2F4;--kf:#4A4E57}
+
+/* Typeform: forms that need a client */
+.tf-ban{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;width:100%;text-align:left;border:1px solid #F1C27D;background:#FFF6E6;color:#6B4400;border-radius:14px;padding:12px 16px;margin:0 0 14px;font:inherit;font-size:14px;cursor:pointer}
+.tf-ban span{color:#8A5A0B;font-size:13px}
+.tf-card{width:min(760px,100%)}
+.tf-h{margin:4px 0 2px;font-size:22px}.tf-sub{margin:0 0 14px;color:#6B7079;font-size:13.5px}
+.tf-row{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;border-top:1px solid #ECEDF0;padding:12px 0}
+.tf-what{display:flex;flex-direction:column;gap:2px;min-width:220px;flex:1}
+.tf-what span{font-size:13px;color:#4A4E57}.tf-what em{font-style:normal;font-size:12.5px;color:#9A5B00}
+.tf-do{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tf-do select{font:inherit;font-size:14px;border:1px solid #D1D1D6;border-radius:9px;padding:7px 9px;max-width:260px}
+.mt-tf{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sep,#E3E5EA);margin-top:14px;padding-top:14px}
+.mt-tf span{font-size:13px;color:var(--label-2,#6B7079)}.mt-tf .mt-b{align-self:flex-start}
+.tf-card .ne-x{margin-left:auto}
