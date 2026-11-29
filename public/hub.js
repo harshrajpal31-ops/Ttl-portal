@@ -57,7 +57,7 @@ const TEAM_ON=()=>VIEW!==WHO;
 const whose=()=>TEAM_ON()?VIEW+"'s":'My';
 let TSCOPE='mine',TTAB='Today',POP=null,POPNEW=false,CALDAY=0,TASKS=null,CALLS=null,SYNCED=null;
 const ST_TASK={'Not started':'ns','In progress':'ip','Done':'dn'};
-const CALL_KIND={'Check-in call':['ci','Calendly'],'Master check-in':['ms','Master'],'Goal-setting call':['gs','New client'],'Renewal call':['rn','Renewal']};
+const CALL_KIND={'Check-in call':['ci','Check-in'],'Master check-in':['ms','Master'],'Goal-setting call':['gs','Goal setting'],'Renewal call':['rn','Renewal'],'Onboarding call':['ob','Onboarding'],'Starter call':['st','Starter'],'Guidance call':['gd','Guidance'],'Support call':['sp','Support']};
 const istDay=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 const tFmt=d=>new Date(d).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).replace(' ',' ').toLowerCase();
 const days7=()=>Array.from({length:7},(_,i)=>{const d=new Date(Date.now()+i*864e5);return{key:istDay(d),dow:d.toLocaleDateString('en-IN',{weekday:'short',timeZone:'Asia/Kolkata'}).toUpperCase(),
@@ -79,6 +79,7 @@ if(!window.TTL_TASKS&&!window.TTL_PIPE){
   let pipe=null,pat=0;const pp=async()=>{if(!pipe||Date.now()-pat>20000){pipe=await api('?op=pipe');pat=Date.now()}return pipe};
   window.TTL_PIPE={live:true,onboarding:async()=>(await pp()).onboarding,renewal:async()=>(await pp()).renewal};
   let sch=null;
+  window.TTL_CALLS={live:true,list:async(from,days,coach)=>{const token=window.TTL_TOKEN?await TTL_TOKEN():'';const r=await fetch('/api/calendar?coach='+encodeURIComponent(coach),{headers:{authorization:'Bearer '+token}});const b=await r.json().catch(()=>({}));if(!r.ok)throw new Error(b.error||'calendar');return b}};
   window.TTL_NOTION={schema:async()=>sch||(sch=await api('?op=schema')),bodies:k=>api('?op=bodies&db='+k),body:id=>api('?op=body&id='+encodeURIComponent(id)),
     update:(id,set)=>api('',{op:'update',id,set}),create:set=>api('',{op:'create',db:'tasks',set}),
     // After an edit or a new task, the next list comes fresh from Notion.
@@ -132,9 +133,10 @@ function tasksHTML(){
   return `<section class="td-card td-tasks" data-pop="tasks"><div class="td-h td-th"><div class="td-tl"><h2><span class="nt-emo">✅</span>Daily Tasks${TEAM_ON()?' · '+esc(VIEW):''}</h2>${syncLine()}</div>${expandBtn('tasks','tasks')}</div>
     ${tasksInner()}<button type="button" class="td-new">+ New task</button></section>`;
 }
-function callRow(c,big){const k=CALL_KIND[c.kind]||['ci',c.kind||'Call'];
-  return big?`<div class="tc-item"><span class="tc-time">${tFmt(c.start)}<em>${Math.round((c.end-c.start)/6e4)} min</em></span><span class="tc-bar k-${k[0]}"></span><span class="tc-main"><b>${esc(c.kind)}</b><span class="tc-cl">${esc(c.client||'')}</span></span><span class="tc-tag k-${k[0]}">${esc(k[1])}</span></div>`
-    :`<div class="tc-row"><span class="tc-bar k-${k[0]}"></span><span class="tc-main"><b>${esc(c.kind)} · ${esc(c.client||'')}</b><span>${tFmt(c.start)} – ${tFmt(c.end)}</span></span><span class="tc-tag k-${k[0]}">${esc(k[1])}</span></div>`}
+function callRow(c,big){const k=CALL_KIND[c.kind]||['ot',c.kind||'Call'];
+  const other=!CALL_KIND[c.kind];
+  return big?`<div class="tc-item"><span class="tc-time">${tFmt(c.start)}<em>${Math.round((c.end-c.start)/6e4)} min</em></span><span class="tc-bar k-${k[0]}"></span><span class="tc-main"><b>${esc(other?c.kind:c.client||c.kind)}</b><span class="tc-cl">${other?'':esc(c.client?c.kind:'')}</span></span><span class="tc-tag k-${k[0]}">${esc(other?'Calendar':k[1])}</span></div>`
+    :`<div class="tc-row"><span class="tc-bar k-${k[0]}"></span><span class="tc-main"><b>${esc(other?c.kind:(c.client?c.client+' · ':'')+k[1])}</b><span>${tFmt(c.start)} – ${tFmt(c.end)}</span></span><span class="tc-tag k-${k[0]}">${esc(other?'Calendar':k[1])}</span></div>`}
 function callsHTML(){
   if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calls</h2><span class="td-tag">Connecting next</span></div><p>Today's calls from your calendar, with a full calendar for the next 7 days.</p></section>`;
   const D=days7(),on=k=>CALLS.filter(c=>istDay(c.start)===k),td=on(D[0].key),tm=on(D[1].key);
