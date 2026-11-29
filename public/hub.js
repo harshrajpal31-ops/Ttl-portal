@@ -55,7 +55,7 @@ let VIEW=WHO;
 const team=()=>(window.TTL_STORE&&TTL_STORE.coaches?TTL_STORE.coaches():[...new Set(CLIENTS.map(c=>c.coach))]).filter(n=>n&&n!==WHO); // every teammate, including one added today with no clients yet
 const TEAM_ON=()=>VIEW!==WHO;
 const whose=()=>TEAM_ON()?VIEW+"'s":'My';
-let TTAB='Today',POP=null,POPNEW=false,CALDAY=0,TASKS=null,CALLS=null,SYNCED=null;
+let TSCOPE='mine',TTAB='Today',POP=null,POPNEW=false,CALDAY=0,TASKS=null,CALLS=null,SYNCED=null;
 const ST_TASK={'Not started':'ns','In progress':'ip','Done':'dn'};
 const CALL_KIND={'Check-in call':['ci','Calendly'],'Master check-in':['ms','Master'],'Goal-setting call':['gs','New client'],'Renewal call':['rn','Renewal']};
 const istDay=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
@@ -103,12 +103,15 @@ async function loadFeeds(){
 // A Notion task is one line: "Client – what to do". If a separate client comes through, it goes in front, never underneath.
 const taskTitle=t=>t.client&&!String(t.title).toLowerCase().startsWith(String(t.client).toLowerCase())?t.client+' – '+t.title:t.title;
 function tasksInner(){
-  const n=k=>TASKS.filter(t=>t.due===k).length,list=TASKS.filter(t=>t.due===TTAB);
-  return `<div class="td-tabs" role="tablist">${DUE.map(k=>`<button type="button" role="tab" data-ttab="${k}" aria-selected="${k===TTAB}">${k} <em>${n(k)}</em></button>`).join('')}</div>
+  // My tasks: assigned to this coach alone (plus unassigned ones for the head coach). Collaborated: two or more coaches on it.
+  const collab=t=>(t.who||[]).length>1,inScope=t=>TSCOPE==='collab'?collab(t):!collab(t),S=TASKS.filter(inScope);
+  const n=k=>S.filter(t=>t.due===k).length,list=S.filter(t=>t.due===TTAB),open=f=>TASKS.filter(t=>f(t)&&t.status!=='Done').length;
+  return `<div class="td-scope" role="tablist" aria-label="Whose tasks">${[['mine',TEAM_ON()?esc(VIEW)+'’s tasks':'My tasks',t=>!collab(t)],['collab','Collaborated tasks',collab]].map(([k,l,f])=>`<button type="button" role="tab" data-tscope="${k}" aria-selected="${k===TSCOPE}">${k==='collab'?'🤝':'👤'} ${l} <em>${open(f)}</em></button>`).join('')}</div>
+    <div class="td-tabs" role="tablist">${DUE.map(k=>`<button type="button" role="tab" data-ttab="${k}" aria-selected="${k===TTAB}">${k} <em>${n(k)}</em></button>`).join('')}</div>
     <div class="td-thead"><span></span><span>Task</span><span>Status</span><span>Due</span></div>
     <div class="td-tlist">${list.length?list.map(t=>{const done=t.status==='Done';return `<div class="td-task${done?' done':''}"><button type="button" class="td-chk" data-tdone="${esc(t.id)}" aria-pressed="${done}" aria-label="Mark done: ${esc(taskTitle(t))}">${done?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>':''}</button>
-      <span class="td-tt"><b>${esc(taskTitle(t))}</b></span><span><span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span></span><span class="td-td">${esc(t.due)}</span></div>`}).join('')
-      :`<p class="td-empty td-pad">Nothing under ${esc(TTAB)}.</p>`}</div>`;
+      <span class="td-tt"><b>${esc(taskTitle(t))}</b>${collab(t)?`<small class="td-with">${(t.who||[]).map(esc).join(' + ')}</small>`:''}</span><span><span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span></span><span class="td-td">${esc(t.due)}</span></div>`}).join('')
+      :`<p class="td-empty td-pad">No ${TSCOPE==='collab'?'collaborated ':''}tasks under ${esc(TTAB)}.</p>`}</div>`;
 }
 const syncLine=()=>`<span class="td-sync"><i></i>${!(window.TTL_TASKS&&TTL_TASKS.live)?'Sample tasks for testing, not from Notion':'Synced with Notion'+(SYNCED?' at '+tFmt(SYNCED):'')}</span>`;
 function tasksHTML(){
@@ -299,6 +302,7 @@ dash.addEventListener('click',e=>{
   if(e.target.closest('[data-layreset]')){if(confirm('Put every section back to the default place and size? Your saved layout will be replaced.')){LAY=defLay();saveLay();renderDash()}return}
   if(EDITL&&e.target.closest('.td-grid'))return;
   const tmb=e.target.closest('[data-timer]');if(tmb){tmDo(tmb.dataset.timer);return}
+  const tsc=e.target.closest('[data-tscope]');if(tsc){TSCOPE=tsc.dataset.tscope;renderDash();return}
   const tb=e.target.closest('[data-ttab]');if(tb){TTAB=tb.dataset.ttab;renderDash();return}
   const ck=e.target.closest('[data-tdone]');if(ck&&TASKS){const t=TASKS.find(x=>String(x.id)===ck.dataset.tdone);if(!t)return;const was=t.status;t.status=was==='Done'?'Not started':'Done';renderDash();
     Promise.resolve(window.TTL_TASKS&&TTL_TASKS.setDone&&TTL_TASKS.setDone(t.id,t.status==='Done')).catch(()=>{t.status=was;renderDash();toast('Could not update Notion. Try again.')});return}

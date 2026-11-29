@@ -384,3 +384,11 @@ body:has(#brain:not([hidden])) .qc-root{display:none}
 .mt-err{margin:0;min-height:1em;font-size:13px;color:#B3261E}
 .mt-pin{border:0;border-radius:10px;min-height:40px;padding:0 12px;font:inherit;font-size:13.5px;font-weight:600;background:var(--card);color:var(--label);cursor:pointer;margin-right:6px}
 @media (max-width:420px){.mt-row{flex-wrap:wrap}.mt-pin,.mt-del{flex:1}}
+
+/* Daily Tasks: My tasks / Collaborated tasks, above the Today / Tomorrow tabs */
+.td-scope{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 18px 10px}
+.td-scope button{border:1px solid var(--sep,#E3E5EA);background:var(--card,#fff);border-radius:10px;padding:9px 10px;font:inherit;font-size:14px;font-weight:600;color:var(--label);cursor:pointer;text-align:left}
+.td-scope button em{font-style:normal;font-weight:600;color:var(--label-2);margin-left:4px}
+.td-scope button[aria-selected="true"]{border-color:#3F59A7;background:#EEF1FA;color:#1F2E66;box-shadow:inset 0 0 0 1px #3F59A7}
+.td-inpop .td-scope{margin:0 0 10px}
+.td-with{display:block;margin-top:2px;font-size:11.5px;font-weight:500;color:#6B7079}
