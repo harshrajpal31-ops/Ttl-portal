@@ -514,7 +514,7 @@ button.fi{cursor:pointer}button.fi:hover{background:var(--fill-2)}
 .sheetbtn{margin-left:8px;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border:0;border-radius:11px;background:#3F59A7;color:#fff;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 6px 16px -8px rgba(63,89,167,.7)}
 .sheetbtn:hover{background:#34498C}
 .hr-t{display:flex;flex-direction:column;border:1px solid #E3E5EA;border-radius:12px;overflow:hidden;margin-top:8px}
-.hr-h,.hr-r{display:grid;grid-template-columns:150px 176px minmax(0,1fr) minmax(0,1fr);gap:0;align-items:stretch}
+.hr-h,.hr-r{display:grid;grid-template-columns:150px 176px minmax(0,1.7fr) minmax(0,1fr);gap:0;align-items:stretch}
 .hr-h span{background:#3F59A7;color:#fff;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:9px 12px}
 .hr-r{border-top:1px solid #E6E8EC}.hr-r>*{padding:10px 12px;min-width:0}
 .hr-c{background:#F2F3F6;font-size:13px;display:flex;align-items:center}
@@ -552,3 +552,14 @@ button.fi{cursor:pointer}button.fi:hover{background:var(--fill-2)}
 .ld-n.l0{border-color:var(--l0)}.ld-n.l1{border-color:var(--l1)}.ld-n.l2{border-color:var(--l2)}.ld-n.l3{border-color:var(--l3)}.ld-n.l4{border-color:var(--l4)}.ld-n.l6{border-color:var(--l6)}.ld-n.l5{border-color:var(--l5)}
 @media (max-width:480px){.ld-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 6px}}
 .note .wn .spill{margin-top:5px;width:max-content}
+
+/* Medical conditions: one item per line, client's own words underneath */
+.hr-fl{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.hr-fl span{font-size:11.5px;font-weight:600;color:#9A3B00;background:#FFF1E6;border-radius:6px;padding:2px 8px}
+.hr-ml{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+.hr-ml li{display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:baseline}
+.hr-ml li b{font-size:11.5px;font-weight:600;color:#6B7079}
+.hr-ml li span{overflow-wrap:anywhere}
+.hr-ml li em{display:block;margin-top:3px;font-style:italic;color:#6B7079;border-left:2px solid #E2E4E8;padding-left:8px}
+.hr-ml li.hr-mg{display:block;margin-top:4px;font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;color:#3F59A7}
+@media (max-width:560px){.hr-ml li{grid-template-columns:1fr;gap:1px}}

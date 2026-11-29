@@ -358,8 +358,18 @@ function hrAns(c){const main=(c.phases||[]).find(p=>p.main)||(c.phases||[])[0];c
 const hrCut=s=>String(s||'').replace(/\s+/g,' ').trim();
 const hrNo=v=>!v||/^(no|none|nil|na|n\/a|-|none of the above)$/i.test(String(v).trim());
 function hrForm(c,pf,k){const A=hrAns(c);let t='',a='';
-  if(k==='med'){const L=(pf.flags||[]).concat((pf.med||[]).filter(m=>!/^none reported$/i.test(m))).filter(x=>!/^(binge eats when stressed|digestion:|medicines \/ supplements:)/i.test(x)).map(x=>x.replace(/^Current: /,''));(c.phases||[]).filter(p=>!p.main&&p.med&&p.med.length).forEach(p=>p.med.forEach(m=>L.push(`Phase ${p.n}: ${m.replace(/^Noticed: /,'')}`)));
-    t=L.length?hrCut(L.join('; '),260):'Nothing reported';a=L.length?(L.some(x=>/heart|pregnan|blackout|dizzy|breathless|depress/i.test(x))?'Needs Attention':'Applicable'):'Not applicable'}
+  if(k==='med'){const it=[],fl=(pf.flags||[]).filter(x=>!/^binge eats when stressed$/i.test(x));
+    const LAB={'current':'Current','surgery':'Surgery','family history':'Family history','pain / injury':'Pain / injury','not on a form':'Not on a form','next phase form':'Next Phase form','new health issue':'New issue','noticed':'Noticed'};
+    const add=(m,grp)=>{m=String(m||'').trim();if(!m||/^none reported$/i.test(m)||/^(digestion|medicines \/ supplements):/i.test(m))return;
+      let w='';const q=m.match(/\s*\(in their words: ([\s\S]*)\)$/);if(q){w=q[1].replace(/[\s,]+$/,'');m=m.slice(0,q.index)}
+      const h=m.match(/^([A-Za-z /]+):\s*([\s\S]*)$/),lk=h&&h[1].trim().toLowerCase();
+      if(h&&LAB[lk]){it.push({g:grp,l:LAB[lk],v:h[2].replace(/Currently on Any medication/i,'On medication'),w});return}
+      if(grp&&it.length&&it[it.length-1].g===grp&&!it[it.length-1].w){it[it.length-1].w=m;return}
+      it.push({g:grp,l:grp?'Note':'Conditions',v:m.replace(/Currently on Any medication/i,'On medication'),w})};
+    (pf.med||[]).forEach(m=>add(m,''));(c.phases||[]).filter(p=>!p.main&&p.med&&p.med.length).forEach(p=>p.med.forEach(m=>add(m,`Phase ${p.n} form`)));
+    const L=fl.concat(it.map(x=>`${x.g?x.g+' · ':''}${x.l}: ${x.v}${x.w?' (in their words: '+x.w+')':''}`));
+    t=L.length?L.join('; '):'Nothing reported';a=L.length?(L.some(x=>/heart|pregnan|blackout|dizzy|breathless|depress/i.test(x))?'Needs Attention':'Applicable'):'Not applicable';
+    if(L.length)return {t,a,html:`${fl.length?`<div class="hr-fl">${fl.map(x=>`<span>⚠️ ${esc(x)}</span>`).join('')}</div>`:''}<ul class="hr-ml">${it.map((x,i)=>`${x.g&&(!i||it[i-1].g!==x.g)?`<li class="hr-mg">${esc(x.g)}</li>`:''}<li><b>${esc(x.l)}</b><span>${esc(x.v)}${x.w?`<em>“${esc(x.w)}”</em>`:''}</span></li>`).join('')}</ul>`}}
   else if(k==='hist'){const tried=A(/^have you ever tried to achieve/i),prog=A(/^did you make any progress/i),what=A(/^what progress did you make/i),kg=A(/how much kgs did you lose/i),tm=A(/how much time did it take/i),reg=A(/gained the lost weight back/i),co=A(/worked with the nutrition coach/i),wk=A(/what worked out best/i);
     if(!tried){t='Not answered'}else if(/^no/i.test(tried)){t='First attempt at this goal';a='No'}
     else{const P=['Tried before'];if(/^no/i.test(prog))P.push('little progress');else if(what)P.push(/wasn.t significant/i.test(what)?'only a few kg, nothing significant':/not much kilos but body changed/i.test(what)?'body changed though the scale barely moved':/lost 10\+/i.test(what)?'lost 10+ kg':/gained good amount of muscle/i.test(what)?'gained good muscle':what.replace(/^I have /i,'').replace(/\.$/,'').toLowerCase());if(kg)P.push(`lost ${String(kg).replace(/\s*kgs?/i,'')} kg${tm?' in '+tm:''}`);if(/^yes/i.test(reg))P.push('regained it');if(/^yes/i.test(co))P.push('had a nutrition coach before');if(wk&&!hrNo(wk))P.push('what worked: '+hrCut(wk,70));t=P.join('; ');a='Yes'}}
@@ -390,7 +400,7 @@ function hrHTML(c,pf){const H=(EDITS[c.id]||{}).hr||{};const nrev=HR_CATS.filter
   <div class="hr-t"><div class="hr-h"><span>Category</span><span>Result</span><span>From the form</span><span>Coach notes</span></div>
   ${HR_CATS.map(([k,l])=>{const e=H[k]||{},f=hrForm(c,pf,k),eff=e.r||f.a,auto=!e.r&&!!f.a;return `<div class="hr-r"><b class="hr-c">${l}</b>
     <label class="hr-res ${hrCls(eff,k)}${auto?' auto':''}"><select data-hrr="${k}" aria-label="${l} result"><option value="">${f.a?'Auto · '+f.a:'Not reviewed'}</option>${HR_RES.map(o=>`<option ${o===e.r?'selected':''}>${o}</option>`).join('')}</select></label>
-    <div class="hr-f">${f.t?`<p class="${/^(nothing reported|not answered|none|normal)$/i.test(f.t)?'mut':''}">${esc(f.t)}</p>`:'<span class="mut">—</span>'}</div>
+    <div class="hr-f">${f.html?f.html:f.t?`<p class="${/^(nothing reported|not answered|none|normal)$/i.test(f.t)?'mut':''}">${esc(f.t)}</p>`:'<span class="mut">—</span>'}</div>
     <textarea class="hr-n" data-hrn="${k}" rows="2" placeholder="Write what it really is…">${esc(e.n||'')}</textarea></div>`}).join('')}</div></section>`}
 window.hrForm=hrForm;
 function hrSave(c,k,patch){const E0=EDITS[c.id]||{},H=Object.assign({},E0.hr||{});const old=H[k]||{};H[k]=Object.assign({},old,patch,{at:Date.now()});writeEdit(c.id,{hr:H});
