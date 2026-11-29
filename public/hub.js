@@ -98,7 +98,10 @@ if(SAMPLE){
   if(!window.TTL_PIPE)window.TTL_PIPE={onboarding:async()=>[P('Sample Client A','OB Call Booked','Harsh','Complete'),P('Sample Client B','Awaiting Submission Data','Shrutika','Invoice Due'),P('Sample Client C','Plan built','Harsh','Complete'),P('Sample Client D','Ready to Deliver','Shrutika','Complete')],
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
-let NBODY=new Set(),NBODY_AT=0;
+let NBODY=new Set(),NBODY_AT=0,NSCHEMA=null;
+// A pill in the list that is also a dropdown: tap it, pick a value, it saves to Notion.
+function nPick(k,row,name,pill){const f=NSCHEMA&&k&&(NSCHEMA[k]||[]).find(x=>x.name===name);if(!f||!row||!row.p)return pill;
+  return `<label class="npick" title="Change ${esc(name)}">${pill}<b aria-hidden="true">▾</b><select data-nin="${k}" data-nid="${esc(row.id)}" data-nname="${esc(name)}" aria-label="${esc(name)}">${f.options.map(o=>`<option ${o.name===row.p[name]?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>`}
 async function loadBodies(){if(!window.TTL_NOTION||Date.now()-NBODY_AT<60000)return;NBODY_AT=Date.now();
   const got=await Promise.all(['tasks','pipe'].map(k=>TTL_NOTION.bodies(k).catch(()=>null)));if(got.every(x=>!x)){NBODY_AT=0;return}
   NBODY=new Set(got.flat().filter(Boolean));if(!dash.hidden)renderDash()}
@@ -108,6 +111,7 @@ async function loadFeeds(){
   try{if(window.TTL_CALLS)CALLS=(await TTL_CALLS.list(new Date(),7,VIEW)).map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start)}catch(_){CALLS=null}
   for(const k of ['onboarding','renewal']){try{PIPE[k]=window.TTL_PIPE?await once(()=>TTL_PIPE[k](VIEW)):null}catch(_){PIPE[k]=null}}
   renderDash();  loadBodies();
+  if(window.TTL_NOTION&&!NSCHEMA)TTL_NOTION.schema().then(S=>{NSCHEMA=S;if(!dash.hidden)renderDash()}).catch(()=>{});
 }
 // A Notion task is one line: "Client – what to do". If a separate client comes through, it goes in front, never underneath.
 const taskTitle=t=>t.client&&!String(t.title).toLowerCase().startsWith(String(t.client).toLowerCase())?t.client+' – '+t.title:t.title;
@@ -119,7 +123,7 @@ function tasksInner(){
     <div class="td-tabs" role="tablist">${DUE.map(k=>`<button type="button" role="tab" data-ttab="${k}" aria-selected="${k===TTAB}">${k} <em>${n(k)}</em></button>`).join('')}</div>
     <div class="td-thead"><span></span><span>Task</span><span>Status</span><span>Due</span></div>
     <div class="td-tlist">${list.length?list.map(t=>{const done=t.status==='Done';return `<div class="td-task${done?' done':''}"><button type="button" class="td-chk" data-tdone="${esc(t.id)}" aria-pressed="${done}" aria-label="Mark done: ${esc(taskTitle(t))}">${done?'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>':''}</button>
-      <span class="td-tt">${window.TTL_NOTION?`<button type="button" class="nt-open" data-nedit="tasks:${esc(t.id)}">${esc(taskTitle(t))}</button>`:`<b>${esc(taskTitle(t))}</b>`}${NBODY.has(t.id)?`<button type="button" class="nt-doc" data-nedit="tasks:${esc(t.id)}" data-nbody="1" aria-label="Read what is written inside" title="Has notes inside">📄</button>`:''}${collab(t)?`<small class="td-with">${(t.who||[]).map(esc).join(' + ')}</small>`:''}</span><span><span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span></span><span class="td-td">${esc(t.due)}</span></div>`}).join('')
+      <span class="td-tt">${window.TTL_NOTION?`<button type="button" class="nt-open" data-nedit="tasks:${esc(t.id)}">${esc(taskTitle(t))}</button>`:`<b>${esc(taskTitle(t))}</b>`}${NBODY.has(t.id)?`<button type="button" class="nt-doc" data-nedit="tasks:${esc(t.id)}" data-nbody="1" aria-label="Read what is written inside" title="Has notes inside">📄</button>`:''}${collab(t)?`<small class="td-with">${(t.who||[]).map(esc).join(' + ')}</small>`:''}</span><span>${nPick('tasks',t,'Status',`<span class="td-ts s-${ST_TASK[t.status]||'ns'}"><i></i>${esc(t.status)}</span>`)}</span><span>${nPick('tasks',t,'Due Date',`<span class="td-td">${esc(t.due)}</span>`)}</span></div>`}).join('')
       :`<p class="td-empty td-pad">No ${TSCOPE==='collab'?'collaborated ':''}tasks under ${esc(TTAB)}.</p>`}</div>`;
 }
 const syncLine=()=>`<span class="td-sync"><i></i>${!(window.TTL_TASKS&&TTL_TASKS.live)?'Sample tasks for testing, not from Notion':'Synced with Notion'+(SYNCED?' at '+tFmt(SYNCED):'')}</span>`;
@@ -232,7 +236,7 @@ function pipeHTML(k){const [emo,title,sub,src,prop]=PIPE_DEF[k],rows=PIPE[k];
   const open=rows.filter(r=>!/closed/i.test(r.stage||''));
   return `<section class="td-card td-pipe nt"><div class="nt-h"><h2><span class="nt-emo">${emo}</span>${title}</h2><span class="nt-n">${open.length}</span>${syncLine()}</div>
     ${open.length?`<div class="nt-wrap"><div class="nt-row nt-head"><span>${svg(N_ICON.name,14)}Name</span><span>${svg(N_ICON.status,14)}${prop}</span><span>${svg(N_ICON.person,14)}Assign</span></div>
-      ${open.map(r=>`<div class="nt-row"><span class="nt-name">${window.TTL_NOTION&&r.board?`<button type="button" class="nt-open" data-nedit="${r.board}:${esc(r.id)}">${esc(r.name)}</button>`:esc(r.name)}${NBODY.has(r.id)?`<button type="button" class="nt-doc" data-nedit="${r.board}:${esc(r.id)}" data-nbody="1" aria-label="Read what is written inside" title="Has notes inside">📄</button>`:''}</span><span><span class="npill n-${nCol(r.stage)}"><i></i>${esc(r.stage||'Not started')}</span></span><span class="nt-who">${r.coach?`<i>${esc(r.coach[0])}</i>${esc(r.coach)}`:''}</span></div>`).join('')}</div>`:'<p class="td-empty">Nothing open right now.</p>'}</section>`}
+      ${open.map(r=>`<div class="nt-row"><span class="nt-name">${window.TTL_NOTION&&r.board?`<button type="button" class="nt-open" data-nedit="${r.board}:${esc(r.id)}">${esc(r.name)}</button>`:esc(r.name)}${NBODY.has(r.id)?`<button type="button" class="nt-doc" data-nedit="${r.board}:${esc(r.id)}" data-nbody="1" aria-label="Read what is written inside" title="Has notes inside">📄</button>`:''}</span><span>${nPick(r.board,r,r.board==='renewal'?'Renewal Process':'Onboarding Process',`<span class="npill n-${nCol(r.stage)}"><i></i>${esc(r.stage||'Not started')}</span>`)}</span><span class="nt-who">${r.coach?`<i>${esc(r.coach[0])}</i>${esc(r.coach)}`:''}</span></div>`).join('')}</div>`:'<p class="td-empty">Nothing open right now.</p>'}</section>`}
 
 function needsHTML(){const {needs}=dashData();
   return `<section class="td-card td-needs" data-pop="needs"><div class="td-h"><h2>${TEAM_ON()?'Needs '+esc(VIEW):'Needs you'} today <em>${needs.length}</em></h2>${expandBtn('needs','Needs you today')}</div>
@@ -530,10 +534,15 @@ function nClose(){const box=document.getElementById('nEd');if(box)box.hidden=tru
 // Puts a saved Notion row back into the Dashboard's lists, so the board behind the editor matches straight away.
 function nApply(k,row,nr){Object.assign(row,nr);if(k==='tasks'){row.status=nr.p['Status']||'Not started';row.due=nr.p['Due Date']||'Undecided'}
   else{row.name=nr.title;row.stage=nr.p[k==='onboarding'?'Onboarding Process':'Renewal Process']||'Not started';row.coach=nr.who.join(', ');row.payment=nr.p['Payment']||''}}
+async function nSet(k,row,name,value){const r=await TTL_NOTION.update(row.id,{[name]:value});nApply(k,row,r.row);if(k==='tasks'&&TTL_TASKS.live)TASKS=await TTL_TASKS.list(VIEW);return r}
+dash.addEventListener('change',async e=>{const el=e.target.closest('[data-nin]');if(!el)return;const k=el.dataset.nin,row=nRows(k).find(r=>String(r.id)===el.dataset.nid);if(!row)return;
+  const name=el.dataset.nname,old=row.p[name];if(el.value===old)return;
+  row.p[name]=el.value;if(k==='tasks'){if(name==='Status')row.status=el.value;if(name==='Due Date')row.due=el.value}else row.stage=el.value;renderDash();
+  try{await nSet(k,row,name,el.value);renderDash();toast('Saved to Notion ✓')}catch(_){row.p[name]=old;if(k==='tasks'){row.status=row.p['Status'];row.due=row.p['Due Date']}else row.stage=old;renderDash();toast('Could not save to Notion. Try again.')}});
 async function nSave(name,value){if(!NE)return;const {k,row}=NE;if(!row){return}
   const old=row.p[name];if(JSON.stringify(old)===JSON.stringify(value))return;
   NE.msg='Saving to Notion…';nStatus();
-  try{const r=await TTL_NOTION.update(row.id,{[name]:value});nApply(k,row,r.row);if(k==='tasks'&&TTL_TASKS.live){TASKS=await TTL_TASKS.list(VIEW)} // re-sorts from the updated copy, no extra Notion call
+  try{await nSet(k,row,name,value); // re-sorts from the updated copy, no extra Notion call
     if(NE&&NE.row===row){NE.msg='Saved to Notion ✓';nStatus()}renderDash()}
   catch(_){if(NE&&NE.row===row){NE.msg='Could not save. Check your connection and try again.';nRender()}}}
 const nStatus=()=>{const s=document.querySelector('#nEd .ne-status');if(s&&NE)s.textContent=NE.msg};
