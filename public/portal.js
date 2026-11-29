@@ -13,7 +13,8 @@ let RAW=[],EDITS={},FEEDDOC={},META={},LOADED=false,DB=null,USER=null,ME=null,PR
 const tzWeek=(c,n)=>{const z=TZW[c.id];if(z&&z.steps&&z.steps[n-1]!=null)return{steps:z.steps[n-1],done:z.done[n-1],planned:z.planned};return null};
 let REPLIED={};
 const ckOf=c=>(CK[c.id]||[]).map((k,i)=>{const d=k.date?new Date(k.date):(()=>{const x=new Date(c.start+'T00:00:00+05:30');x.setDate(x.getDate()+7*(i+1));return x})();return Object.assign({},k,{date:d,n:k.n||i+1})});
-const needsReply=c=>{const k=ckOf(c);const l=k[k.length-1];return !!(l&&l.guidance&&!l.replied)};
+// Only a recent ask counts (last 10 days): an old request should not keep a client flagged.
+const needsReply=c=>{const k=ckOf(c);const l=k[k.length-1];return !!(l&&l.guidance&&!l.replied&&!REPLIED[c.id+'-'+l.n]&&Date.now()-new Date(l.date)<10*864e5)};
 const GOAL_LIST=['Fat Loss','Muscle Gain','Recomp','Recovery / Health'];
 const gcls=g=>'g-'+String(g||'not').split(' ')[0].toLowerCase();
 function setPhase(c,n){if(n===c.pnum)return;const o=c.pnum,L=x=>x?'Phase '+x:'Onboarding';writeEdit(c.id,{phase:n});logEvent({client:c.id,title:'Phase changed',detail:L(o)+' → '+L(n)})}
@@ -37,7 +38,7 @@ function rebuild(){
     c.g=GOAL_LIST.includes(e.goal)?e.goal:(r.goal||'Not set');c.gsrc=e.goal?'Changed by coach':(r.goalSrc||'Not set yet');
     c.daily=dailyFrom(((r.tz&&r.tz.weights)||[]).concat(e.wt||[]));c.w=(r.tz&&r.tz.weekly)||[];
     c.phases=(r.phases||[]).slice().sort((a,b)=>a.n-b.n);if(e.psum)c.phases=c.phases.map(q=>e.psum[q.n]!=null?Object.assign({},q,{sum:e.psum[q.n]}):q);c.pn=c.phases.length?c.phases[c.phases.length-1]:null;c.pnum=e.phase!=null&&e.phase!==''?+e.phase:(c.pn?c.pn.n:0);c.pset=!!e.phase;
-    if(r.profile||e.pf)PF[c.id]=Object.assign({},r.profile||{},e.pf||{}); if(r.obs)OBS[c.id]=r.obs; c.obs=OBS[c.id]; if(r.checkins)CK[c.id]=r.checkins; if(r.read)CKREAD[c.id]=r.read; if(r.tz&&r.tz.steps)TZW[c.id]=r.tz;
+    if(r.profile||e.pf)PF[c.id]=Object.assign({},r.profile||{},e.pf||{}); if(r.obs)OBS[c.id]=r.obs; c.obs=OBS[c.id]; if(r.checkins&&r.checkins.length)CK[c.id]=r.checkins; if(r.read)CKREAD[c.id]=r.read; if(r.tz&&r.tz.steps)TZW[c.id]=r.tz;
     c.expired=ARC;c.expiredAt=ARC?(e.sheet.expiredAt||''):'';(ARC?XCL:CLIENTS).push(c);
   });
   if(META.at)SYNC=new Date(META.at);
@@ -102,9 +103,11 @@ const TAGDEF=[
 const lastMon=()=>{const ist=new Date(SYNC.getTime()+5.5*36e5),dw=(ist.getUTCDay()+6)%7;return new Date(Date.UTC(ist.getUTCFullYear(),ist.getUTCMonth(),ist.getUTCDate()-dw)-5.5*36e5)};
 const median=a=>{const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
 const kg=v=>(+v).toFixed(1).replace(/\.0$/,'');
+// Check-ins now show on the Check-ins tab, but they feed the tags only once the tag rules are tuned (next step). Until then: off.
+const TAGS_FROM_CK=false;
 function rawTags(c){
   if(c.status!=='Active')return[];
-  const R=RULES,out={},ks=ckOf(c),w=c.w,z=TZW[c.id],fl=c.g==='Fat Loss';
+  const R=RULES,out={},ks=TAGS_FROM_CK?ckOf(c):[],w=c.w,z=TZW[c.id],fl=c.g==='Fat Loss';
   const lastCk=ks.length?ks[ks.length-1].date:null,lastLog=c.daily.length?c.daily[c.daily.length-1].t:null;
   const dsCk=lastCk?Math.floor((SYNC-lastCk)/DAY):99,dsLog=lastLog?Math.floor((SYNC-lastLog)/DAY):99;
   const hasData=ks.length>0||c.daily.length>0; /* no Typeform or Trainerize data pulled yet: nothing to judge */
@@ -113,9 +116,9 @@ function rawTags(c){
   if(fl&&w.length>R.regainWeeks){const win=w.slice(-(R.regainWeeks+1)),mn=Math.min(...win),up=w[w.length-1]-mn;if(up>=R.regainKg)out.regain=`Weekly average up ${kg(up)} kg over the last ${R.regainWeeks} weeks`}
   if(fl&&!out.regain&&w.length>R.plateauWeeks){const win=w.slice(-(R.plateauWeeks+1)),rg=Math.max(...win)-Math.min(...win);if(rg<R.plateauKg)out.plateau=`Weekly average within ${kg(rg)} kg for ${R.plateauWeeks} weeks (${kg(Math.min(...win))} to ${kg(Math.max(...win))} kg)`}
   if(z&&z.done.length>=4){const us=median(z.done.slice(0,-2)),l2=z.done.slice(-2);if(l2.every(v=>v<=us-R.workDrop))out.work=`${l2.join(' and ')} workouts the last two weeks; usual is ${us}`}
-  if(ks.length>R.discWeeks){const d=ks.slice(-(R.discWeeks+1)).map(k=>k.disc);if(d.every((v,i)=>!i||v<=d[i-1])&&d[d.length-1]<d[0])out.disc=`Their rating went ${d.join(' → ')} out of 5`}
+  if(ks.length>R.discWeeks){const d=ks.slice(-(R.discWeeks+1)).map(k=>k.d5);if(d.every((v,i)=>!i||v<=d[i-1])&&d[d.length-1]<d[0])out.disc=`Their rating went ${ks.slice(-(R.discWeeks+1)).map(k=>k.disc).join(' → ')} out of ${ks[ks.length-1].dmax||5}`}
   {const nn=(c.notes||[]).map(n=>String(n||'').trim());const upTo=nn.reduce((m,n,i)=>n?i+1:m,0);if(nn[R.renewFrom-1]&&upTo>=R.renewFrom)out.renew=`Coach notes done till week ${upTo}: time for the next-phase conversation`;}
-  if(c.comp==='On Track'&&ks.length>=R.thriveWeeks&&!out.work&&!out.plateau&&!out.regain){const l=ks.slice(-R.thriveWeeks);if(l.every(k=>k.disc>=4&&!k.cheat))out.thrive=`Discipline 4+ and no cheat meals for ${R.thriveWeeks} check-ins in a row`}
+  if(c.comp==='On Track'&&ks.length>=R.thriveWeeks&&!out.work&&!out.plateau&&!out.regain){const l=ks.slice(-R.thriveWeeks);if(l.every(k=>k.d5>=4&&!k.cheat))out.thrive=`Discipline 4+ and no cheat meals for ${R.thriveWeeks} check-ins in a row`}
   if(out.silent){delete out.work;delete out.disc} /* silence explains the rest; keep the tile readable */
   return TAGDEF.filter(t=>out[t.id]).map(t=>Object.assign({why:out[t.id]},t));
 }
@@ -454,13 +457,13 @@ function body(c){
     const L=ks[ks.length-1],R=CKREAD[c.id]||{},prev=ks[ks.length-2];
     const flags=[];
     if(L.guidance)flags.push(['red',`Asked for guidance${L.discuss?' · wants a '+L.discuss.toLowerCase():''}`]);
-    if(L.disc<=2)flags.push(['red',`Discipline ${L.disc}/5${L.disc<=Math.min(...ks.map(k=>k.disc))?', lowest of the phase':''}`]);
+    if(L.d5<=2)flags.push(['red',`Discipline ${L.disc}/${L.dmax}${L.d5<=Math.min(...ks.map(k=>k.d5))?', lowest of the phase':''}`]);
     let streak=0;for(let i=ks.length-1;i>=0&&ks[i].cheat;i--)streak++;
     if(streak>=2)flags.push(['amber',`Cheat meal ${streak} weeks in a row`]);
     if(L.spike&&L.spike!=='No')flags.push(['amber',`Scale spike reported · ${L.cond}`]);
     const replied=REPLIED[c.id+'-'+L.n];
-    const latest=`<section class="block"><h3 class="lch">Latest check-in <span>· Mon ${fmtS(L.date)}</span></h3>
-      <p class="nsum">${esc(R.text||'')}</p>
+    const latest=`<section class="block"><h3 class="lch">Latest check-in <span>· ${fmtS(L.date)}</span></h3>
+      <p class="nsum">${esc(R.text||[`Week ${L.n}`,`discipline ${L.disc}/${L.dmax||5}`,L.cheat?'had a cheat meal':'no cheat meal',L.spike==='Yes'?'scale spike'+(L.cond?' ('+L.cond+')':''):'no scale spike',L.cond&&L.spike!=='Yes'?'conditions: '+L.cond:'',L.area?L.area.toLowerCase()+' was hard':''].filter(Boolean).join(' · ')+'.')}</p>
       ${flags.length?`<div class="flags">${flags.map(([t,f])=>`<span class="fl ${t}">${esc(f)}</span>`).join('')}</div>`:''}
       ${L.guidance?`<div class="ask ${replied?'done':''}"><small>${esc(c.name.split(' ')[0])} asked</small><p>“${esc(L.guidance)}”</p></div>`:''}
       ${R.trend?`<div class="sub"><h4>Trend</h4><p>${esc(R.trend)}</p></div>`:''}
@@ -470,21 +473,21 @@ function body(c){
     const cell=(k)=>k;
     const trends=`<section class="block"><div class="ng-h"><h3>Every week</h3><span class="sdate">Questions asked in every check-in</span></div>
       <div class="tr-wrap"><table class="tr"><thead><tr><th></th>${ks.map(k=>`<th>W${k.n}</th>`).join('')}</tr></thead><tbody>
-      <tr><th>Discipline</th>${ks.map(k=>`<td><span class="db" style="--h:${k.disc*20}%" data-l="${k.disc<=2?'lo':k.disc===3?'mid':'hi'}"></span><b>${k.disc}</b></td>`).join('')}</tr>
+      <tr><th>Discipline</th>${ks.map(k=>`<td><span class="db" style="--h:${k.d5*20}%" data-l="${k.d5<=2?'lo':k.d5<=3?'mid':'hi'}"></span><b>${k.disc}</b></td>`).join('')}</tr>
       <tr><th>Cheat meal</th>${ks.map(k=>`<td>${k.cheat?'<span class="dot amber"></span>':'<span class="dash">–</span>'}</td>`).join('')}</tr>
       <tr><th>Scale spike</th>${ks.map(k=>`<td>${k.spike&&k.spike!=='No'?`<span class="dot amber"></span>`:'<span class="dash">–</span>'}</td>`).join('')}</tr>
       </tbody></table></div>
-      <p class="foot">Discipline is the client's own weekly rating out of 5. Spikes are also marked on the weight graph.</p></section>`;
+      <p class="foot">Discipline is the client's own weekly rating, out of 10 or 5 depending on the form. Spikes are also marked on the weight graph.</p></section>`;
     if(CKSEL!=null){
       const i=ks.findIndex(k=>k.n===CKSEL),k=ks[i];if(!k){CKSEL=null;return body(c)}
       const wAt=t=>{if(!c.daily.length)return null;let b=null,bd=Infinity;c.daily.forEach(p=>{const dd=Math.abs(p.t-t);if(dd<bd){bd=dd;b=p}});return bd<4*DAY?b:null};
       const tz=tzWeek(c,k.n),w0=wAt(+k.date),wp=i>0?wAt(+ks[i-1].date):null,wd=w0&&wp?+(w0.a-wp.a).toFixed(1):null;
       const nav=`<div class="ckdnav"><button class="btn" id="ckBack"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg> All check-ins</button>
         <div class="ckpn"><button class="close" data-ck="${i>0?ks[i-1].n:''}" ${i>0?'':'disabled'} aria-label="Previous week"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m15 6-6 6 6 6"/></svg></button><button class="close" data-ck="${i<ks.length-1?ks[i+1].n:''}" ${i<ks.length-1?'':'disabled'} aria-label="Next week"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="m9 6 6 6-6 6"/></svg></button></div></div>`;
-      const lv=k.disc<=2?'lo':k.disc===3?'mid':'hi';
-      return nav+`<section class="block ckhero"><span class="sdate">Mon ${fmtS(k.date)} · check-in ${k.n} of ${ks.length}</span><h2>Week ${k.n}</h2><p class="ckth">${esc(k.theme)}</p>
+      const lv=k.d5<=2?'lo':k.d5<=3?'mid':'hi';
+      return nav+`<section class="block ckhero"><span class="sdate">${fmtS(k.date)} · check-in ${k.n} of ${ks.length}</span><h2>Week ${k.n}</h2><p class="ckth">${esc(k.theme)}</p>
           <div class="ckcore c4">
-            <div><small>Discipline</small><b class="dl-${lv}">${k.disc} / 5</b><span>Their own rating</span></div>
+            <div><small>Discipline</small><b class="dl-${lv}">${k.disc} / ${k.dmax}</b><span>Their own rating</span></div>
             <div><small>Cheat meal</small><b>${k.cheat?'Yes':'No'}</b></div>
             <div><small>Scale spike</small><b>${k.spike}</b></div>
             <div><small>Reason</small><b class="rsn">${k.spike!=='No'?esc(k.cond):'—'}</b></div>
@@ -496,13 +499,13 @@ function body(c){
           </div></div></section>
         <section class="block"><div class="ng-h"><h3>Coach note</h3><span class="sdate">Google Sheet</span></div>${c.notes[k.n-1]?`<p class="ntext">${esc(c.notes[k.n-1])}</p>`:'<p class="foot">No note written for this week yet.</p>'}</section>
         <section class="block"><div class="ng-h"><h3>Compliance</h3></div>
-          ${k.area?`<dl class="kv"><dt>Not compliant with</dt><dd>${esc(k.area)}</dd><dt>Why</dt><dd>${esc(k.why)}</dd><dt>How it felt</dt><dd>${esc(k.feel)}</dd>${k.cheat?`<dt>Cheat meal</dt><dd>${esc(k.cheat)}</dd>`:''}</dl>`:`<p class="foot">Fully compliant this week.${k.cheat?' Cheat meal: '+esc(k.cheat):''}</p>`}</section>
+          ${k.area?`<dl class="kv"><dt>Not compliant with</dt><dd>${esc(k.area)}</dd><dt>Why</dt><dd>${esc(k.why)}</dd><dt>How it felt</dt><dd>${esc(k.feel)}</dd>${k.cheat?`<dt>Cheat meal</dt><dd>${esc(k.cheat)}</dd>`:''}</dl>`:`<p class="foot">${k.cheat?'No compliance problems reported, apart from a cheat meal: '+esc(k.cheat):'Fully compliant this week.'}</p>`}</section>
         <section class="block"><div class="ng-h"><h3>${esc(k.theme)}</h3><span class="sdate">This week's questions</span></div><dl class="kv">${k.qa.map(([q,a])=>`<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join('')}</dl></section>
         ${k.guidance?`<section class="block"><div class="ng-h"><h3>Asked the coach</h3></div><div class="ask"><p>“${esc(k.guidance)}”</p><span class="nmeta">Wants to discuss by ${esc(k.discuss).toLowerCase()}</span></div></section>`:''}`;
     }
     const weeks=`<section class="block"><div class="ng-h"><h3>All check-ins</h3><span class="sdate">${ks.length} received</span></div>
-      <div class="ckgrid">${ks.slice().reverse().map(k=>{const lv=k.disc<=2?'lo':k.disc===3?'mid':'hi';return `<button class="cktile" data-ck="${k.n}">
-        <div class="ckt-top"><b>Week ${k.n}</b><span class="dpill dl-${lv}">${k.disc}/5</span></div>
+      <div class="ckgrid">${ks.slice().reverse().map(k=>{const lv=k.d5<=2?'lo':k.d5<=3?'mid':'hi';return `<button class="cktile" data-ck="${k.n}">
+        <div class="ckt-top"><b>Week ${k.n}</b><span class="dpill dl-${lv}">${k.disc}/${k.dmax}</span></div>
         <span class="ckt-d">${fmtS(k.date)}</span>${(()=>{const z=tzWeek(c,k.n);return z?`<span class="ckt-tz">${(z.steps/1000).toFixed(1)}k avg steps</span><span class="wdots sm" aria-label="${z.done} workouts logged">${'<i class="on"></i>'.repeat(z.done)}</span>`:''})()}<span class="ckt-th">${esc(k.theme)}</span>
         <div class="ckt-ic">${k.cheat?'<span class="ic amber" title="Cheat meal">Cheat</span>':''}${k.spike!=='No'?`<span class="ic amber" title="Scale spike">Spike</span>`:''}${k.guidance?'<span class="ic red" title="Asked for guidance">Asked</span>':''}${!k.cheat&&k.spike==='No'&&!k.guidance?'<span class="ic ok">Clean week</span>':''}</div></button>`}).join('')}</div></section>`;
     return sheetWeek(c)+ladderBlock(c)+latest+trends+weeks;

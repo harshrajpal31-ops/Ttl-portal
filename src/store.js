@@ -31,6 +31,11 @@ async function all(q) {
   if (error) throw error;
   return data || [];
 }
+// Reads a long table 1000 rows at a time (the database's limit per request).
+async function pages(make) {
+  const out = [];
+  for (let i = 0; ; i += 1000) { const d = await all(make(i)); out.push(...d); if (d.length < 1000) return out; }
+}
 async function must(q) {
   const { error } = await q;
   if (error) throw error;
@@ -59,11 +64,54 @@ export function createStore(who) {
   const fire = key => (L[key] || []).forEach(f => f());
   const fireAll = () => Object.keys(L).forEach(fire);
 
+// ---- Typeform check-ins -> the Check-ins tab ----
+// The forms differ (fat loss, NC, Next Phase, Muscle Gain...), but each asks the same core questions in its own words.
+// Discipline is out of 10 on most forms and out of 5 on the NC forms: both are kept as asked (disc / dmax), and d5 puts them on one scale for the tags.
+const CK_CORE = [/which weekly check-?in/i, /how disciplined|rate your discipline/i, /consistency with physical activity/i, /cheat meals? ?(\/|or) ?(cheat )?day/i,
+  /^what did you have/i, /unusual spike/i, /check-?in conditions/i, /need (any )?guidance or advi[sc]e/i, /what guidance or advi[sc]e/i,
+  /(like|prefer) to discuss/i, /updated your check-?in/i, /^book your/i, /resolved via whatsapp/i, /made nutrition extra challenging/i, /activity wasn.?t perfect/i];
+function ckOne(r) {
+  const A = r.answers || [], find = re => (A.find(([q]) => re.test(q)) || [])[1] || '';
+  const yes = v => /^yes/i.test(String(v).trim());
+  const wk = parseInt((find(/which weekly check-?in/i).match(/\d+/) || [])[0], 10) || null;
+  const dq = A.find(([q]) => /how disciplined|rate your discipline/i.test(q)) || [];
+  const disc = parseFloat(dq[1]) || 0, dmax = /rate your discipline and consistency/i.test(dq[0] || '') || /\bNC\b/i.test(r.form) ? 5 : 10;
+  const cheatQ = find(/cheat meals? ?(\/|or) ?(cheat )?day/i), what = find(/^what did you have/i);
+  const sp = find(/unusual spike/i), spike = !sp || /^no|only down|didn.?t move|muscle gain|not to track/i.test(sp) ? 'No' : 'Yes';
+  const cn = find(/check-?in conditions/i), cond = cn && !/^yes/i.test(cn) ? cn : (spike === 'Yes' ? 'Not given' : '');
+  const g = find(/need (any )?guidance or advi[sc]e/i), gt = find(/what guidance or advi[sc]e/i);
+  const how = find(/(like|prefer) to discuss/i);
+  const nut = find(/made nutrition extra challenging/i), act = find(/activity wasn.?t perfect/i);
+  const skip = find(/skipping on (a )?regular basis/i), extra = find(/eating extra/i);
+  const no = v => !v || /^(no|none|nil|na|n\/a|nothing|-)\b/i.test(String(v).trim());
+  let area = '', why = '';
+  if (nut) { area = 'Nutrition'; why = nut; } else if (act) { area = 'Activity'; why = act; }
+  else if (!no(skip)) { area = 'Skipping food from the plan'; why = skip; } else if (!no(extra)) { area = 'Eating extra'; why = extra; }
+  return {
+    n: wk, date: r.submitted_at, form: r.form, theme: r.form,
+    disc, dmax, d5: dmax ? Math.round(disc / dmax * 50) / 10 : 0,
+    cheat: yes(cheatQ) ? (what || 'Yes') : '', spike, cond,
+    guidance: yes(g) ? (gt || 'Asked for guidance') : '', discuss: how ? (/call|schedule|traditional/i.test(how) ? 'Call' : 'WhatsApp message') : '',
+    area, why, feel: '',
+    qa: A.filter(([q]) => !CK_CORE.some(re => re.test(q))),
+  };
+}
+// The current phase only: from a few days before the sheet's start date (or the last 100 days). One check-in per week number, the latest.
+function ckPhase(list, start) {
+  const from = start ? Date.parse(start + 'T00:00:00+05:30') - 4 * 864e5 : Date.now() - 100 * 864e5;
+  const L = list.filter(r => Date.parse(r.submitted_at) >= from).map(ckOne);
+  const byN = new Map();
+  L.forEach((k, i) => byN.set(k.n || 'x' + i, k));
+  const out = [...byN.values()].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+  out.forEach((k, i) => { if (!k.n) k.n = i + 1; });
+  return out;
+}
+
   function build(rows) {
-    const { clients, sheet, phases, weighins, health, notes, log, settings, expired, weekly = [] } = rows;
+    const { clients, sheet, phases, weighins, health, notes, log, settings, expired, weekly = [], checkins = [] } = rows;
     const sheetOf = Object.fromEntries(sheet.map(s => [s.client_id, s]));
     const by = (list, key = 'client_id') => list.reduce((o, x) => ((o[x[key]] ||= []).push(x), o), {});
-    const phOf = by(phases), wiOf = by(weighins), hrOf = by(health), ntOf = by(notes);
+    const phOf = by(phases), wiOf = by(weighins), hrOf = by(health), ntOf = by(notes), ckOfC = by(checkins);
     S.clients = {}; S.edits = {}; S.rows = {};
     S.weekly = by(weekly);
 
@@ -80,6 +128,7 @@ export function createStore(who) {
         formWeight: num(b.onboarding_weight), target: num(b.goal_weight), kcal: num(b.calories), kcalText: s.ds || '',
         phases: (phOf[c.id] || []).map(p => ({ n: p.n, type: p.type, form: p.form, date: p.date || '', sum: p.summary || '', med: p.med || [], secs: p.secs || [] })),
         tz: { weights: wi.filter(w => w.source === 'Trainerize').map(w => ({ d: w.date, v: +w.kg })) },
+        checkins: ckPhase(ckOfC[c.id] || [], s.start),
       };
       const e = {
         sheet: { rs: s.rs, start: s.start || '', end: s.end || '', form: s.form || '', wo: s.wo || '', app: s.app ?? null, cf: s.cf ?? null,
@@ -135,7 +184,7 @@ export function createStore(who) {
 
   async function load() {
     const since = new Date(Date.now() - 60 * 864e5).toISOString();
-    const [clients, sheet, phases, weighins, health, notes, log, settings, expired, weekly] = await Promise.all([
+    const [clients, sheet, phases, weighins, health, notes, log, settings, expired, weekly, checkins] = await Promise.all([
       all(db.from('clients').select('*')),
       all(db.from('sheet_rows').select('*')),
       all(db.from('phases').select('client_id,n,type,form,date,summary,med,secs').order('n')),
@@ -147,8 +196,10 @@ export function createStore(who) {
       all(db.from('expired_rows').select('*').is('client_id', null).order('created_at').range(0, 4999)),
       // Ladder history. Until the table exists (0002 not run yet) this is simply empty.
       db.from('weekly_record').select('*').order('week_of').range(0, 9999).then(r => { S.weeklyOn = !r.error; return r.data || []; }),
+      // Weekly Typeform check-ins of the last 8 months (each client's Check-ins tab shows the current phase).
+      pages(i => db.from('checkins').select('client_id,form,submitted_at,answers').gte('submitted_at', new Date(Date.now() - 240 * 864e5).toISOString()).order('submitted_at').range(i, i + 999)),
     ]);
-    build({ clients, sheet, phases, weighins, health, notes, log, settings, expired, weekly });
+    build({ clients, sheet, phases, weighins, health, notes, log, settings, expired, weekly, checkins });
   }
 
   // ---- writes: one edits document in, the matching table writes out ----
