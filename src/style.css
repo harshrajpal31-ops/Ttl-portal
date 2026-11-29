@@ -41,3 +41,5 @@ html { background: #F2F2F7; }
 @keyframes bootspin { to { transform: rotate(360deg); } }
 @keyframes bootshow { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .boot-q span { animation: bootshow .2s ease-out .5s forwards; } }
+/* PIN entry */
+.auth input.pin { font-size: 26px; letter-spacing: .6em; text-align: center; font-variant-numeric: tabular-nums; padding: 10px 13px; }

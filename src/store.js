@@ -353,9 +353,11 @@ export function createStore(who) {
     return enqueue(async () => {
       await must(db.from('settings').upsert({ key: 'coaches', value: team }));
       await must(db.from('settings').upsert({ key: 'coaches_removed', value: removed }));
-      await db.from('settings').delete().in('key', ['layout:' + name, 'chat_seen:' + name]);
+      await db.from('settings').delete().in('key', ['layout:' + name, 'chat_seen:' + name, 'pin:' + name]);
     });
   }
+  // Head coach: clears a coach's PIN, so they set a new one the next time they pick their name.
+  function resetPin(name) { return enqueue(() => must(db.from('settings').delete().eq('key', 'pin:' + name))); }
   function saveLayout(name, value) {
     S.layouts = { ...S.layouts, [name]: value };
     return enqueue(() => must(db.from('settings').upsert({ key: 'layout:' + name, value })));
@@ -455,6 +457,7 @@ export function createStore(who) {
     coaches,
     addCoach,
     removeCoach,
+    resetPin,
     removed: () => S.removed.slice(),
     clientsOf,
     layout: name => S.layouts[name] || null,

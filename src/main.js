@@ -44,7 +44,58 @@ async function whoScreen() {
     ? `<h1>View the portal as</h1><p class="muted">Only you see this screen. Changes are logged under the name you pick.</p>`
     : `<h1>Who's using the portal?</h1><p class="muted">Your changes are logged under this name. You can switch it later.</p>`)
     .replace('</div></div>', names.map((n, i) => `<button ${i ? 'class="ghost" ' : ''}data-w="${safe(n)}">${safe(n)}</button>`).join('') + '</div></div>');
-  app.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { setWho(EMAIL_LOGIN && b.dataset.w === OWNER ? '' : b.dataset.w); localStorage.removeItem('ttl-pick'); render(); });
+  const enter = n => { setWho(EMAIL_LOGIN && n === OWNER ? '' : n); localStorage.removeItem('ttl-pick'); render(); };
+  app.querySelectorAll('[data-w]').forEach(b => b.onclick = () => EMAIL_LOGIN ? enter(b.dataset.w) : pinScreen(b.dataset.w, enter));
+}
+
+// ---- Personal PIN on each name (shared login). Set on first use, asked again on any other device. ----
+// Stored as a salted SHA-256 hash in settings ('pin:<name>'). A light lock on the screen: it keeps teammates out of
+// each other's side of the portal; it is not a replacement for the login itself.
+const pinKey = n => 'pin:' + n, okKey = n => 'ttl-pin-ok:' + n;
+async function pinHash(name, salt, pin) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`ttl:${name}:${salt}:${pin}`));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function pinScreen(name, enter) {
+  let rec = null;
+  try { const { data } = await db.from('settings').select('value').eq('key', pinKey(name)).maybeSingle(); rec = data && data.value; } catch (_) {}
+  if (rec && rec.h && localStorage.getItem(okKey(name)) === rec.h) return enter(name); // this device already unlocked this name
+  const safe = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const setting = !(rec && rec.h);
+  app.innerHTML = shell(`
+    <h1>${setting ? `Set your PIN, ${safe(name)}` : `Hi ${safe(name)}`}</h1>
+    <p class="muted">${setting ? 'Choose a 4-digit PIN. You will need it the first time you open the portal on another device.' : 'Enter your 4-digit PIN.'}</p>
+    <form id="pinF" autocomplete="off">
+      <label for="pin1">${setting ? 'New PIN' : 'PIN'}</label>
+      <input id="pin1" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+      ${setting ? '<label for="pin2">Type it again</label><input id="pin2" class="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">' : ''}
+      <p class="err" id="pinErr" role="alert"></p>
+      <button type="submit">${setting ? 'Save PIN and continue' : 'Continue'}</button>
+      <button type="button" class="link" id="pinBack">Not ${safe(name)}? Go back</button>
+      ${setting ? '' : '<p class="muted small">Forgot it? Ask Harsh to reset your PIN from Manage team.</p>'}
+    </form>`);
+  const p1 = document.getElementById('pin1'), err = document.getElementById('pinErr');
+  p1.focus();
+  document.getElementById('pinBack').onclick = () => whoScreen();
+  let tries = 0;
+  document.getElementById('pinF').onsubmit = async e => {
+    e.preventDefault();
+    const a = p1.value.trim();
+    if (!/^\d{4}$/.test(a)) { err.textContent = 'The PIN is 4 digits.'; return; }
+    if (setting) {
+      if (a !== document.getElementById('pin2').value.trim()) { err.textContent = 'The two PINs do not match.'; return; }
+      const salt = crypto.getRandomValues(new Uint32Array(2)).join('-'), h = await pinHash(name, salt, a);
+      const { error } = await db.from('settings').upsert({ key: pinKey(name), value: { h, salt, at: new Date().toISOString() } });
+      if (error) { err.textContent = 'Could not save the PIN: ' + error.message; return; }
+      localStorage.setItem(okKey(name), h);
+      return enter(name);
+    }
+    if (tries >= 5) { err.textContent = 'Too many wrong tries. Wait a minute and try again.'; return; }
+    const h = await pinHash(name, rec.salt, a);
+    if (h !== rec.h) { tries++; p1.value = ''; err.textContent = 'Wrong PIN.'; if (tries >= 5) setTimeout(() => { tries = 0; }, 60e3); return; }
+    localStorage.setItem(okKey(name), h);
+    enter(name);
+  };
 }
 
 const QUIET = '<div class="boot-q" role="status" aria-label="Loading"><span></span></div>';

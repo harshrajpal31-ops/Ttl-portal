@@ -382,3 +382,5 @@ body:has(#brain:not([hidden])) .qc-root{display:none}
 .mt-add>div{display:flex;gap:8px;flex-wrap:wrap}.mt-add .mt-in{flex:1 1 180px;margin:0}
 .mt-b.go{background:var(--accent);color:#fff}
 .mt-err{margin:0;min-height:1em;font-size:13px;color:#B3261E}
+.mt-pin{border:0;border-radius:10px;min-height:40px;padding:0 12px;font:inherit;font-size:13.5px;font-weight:600;background:var(--card);color:var(--label);cursor:pointer;margin-right:6px}
+@media (max-width:420px){.mt-row{flex-wrap:wrap}.mt-pin,.mt-del{flex:1}}
