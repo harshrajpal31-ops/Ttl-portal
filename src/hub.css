@@ -474,3 +474,10 @@ body.ne-lock{overflow:hidden}
 .mt-tf{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--sep,#E3E5EA);margin-top:14px;padding-top:14px}
 .mt-tf span{font-size:13px;color:var(--label-2,#6B7079)}.mt-tf .mt-b{align-self:flex-start}
 .tf-card .ne-x{margin-left:auto}
+
+/* Calls: refresh button */
+.tc-ref{display:inline-grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:var(--fill,#F1F2F4);color:var(--label-2,#4A4E57);cursor:pointer;margin-left:6px;vertical-align:middle}
+.tc-ref:hover{background:#E6E8EC}
+.tc-ref.spin svg{animation:tcspin .8s linear infinite}
+@keyframes tcspin{to{transform:rotate(360deg)}}
+.td-soon .tc-ref{margin-left:auto;margin-right:8px}

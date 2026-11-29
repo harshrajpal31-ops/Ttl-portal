@@ -100,17 +100,22 @@ if(SAMPLE){
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
 let NBODY=new Set(),NBODY_AT=0,NSCHEMA=null;
-let TFP=[],TF_BUSY=false,TF_SUM_AT=0,CALLS_ERR=''; // Typeform: forms waiting for a client, a check running, last background summary run
+let TFP=[],TF_BUSY=false,TF_SUM_AT=0,CALLS_ERR='',CALLS_BUSY=false,CALLS_AT=null; // Typeform: forms waiting for a client, a check running, last background summary run
 // A pill in the list that is also a dropdown: tap it, pick a value, it saves to Notion.
 function nPick(k,row,name,pill){const f=NSCHEMA&&k&&(NSCHEMA[k]||[]).find(x=>x.name===name);if(!f||!row||!row.p)return pill;
   return `<label class="npick" title="Change ${esc(name)}">${pill}<b aria-hidden="true">▾</b><select data-nin="${k}" data-nid="${esc(row.id)}" data-nname="${esc(name)}" aria-label="${esc(name)}">${f.options.map(o=>`<option ${o.name===row.p[name]?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>`}
 async function loadBodies(){if(!window.TTL_NOTION||Date.now()-NBODY_AT<60000)return;NBODY_AT=Date.now();
   const got=await Promise.all(['tasks','pipe'].map(k=>TTL_NOTION.bodies(k).catch(()=>null)));if(got.every(x=>!x)){NBODY_AT=0;return}
   NBODY=new Set(got.flat().filter(Boolean));if(!dash.hidden)renderDash()}
+// Calls change all day, so they reload on their own: the ↻ button, and every 10 minutes while the Dashboard is open.
+async function loadCalls(){if(!window.TTL_CALLS)return;CALLS_BUSY=true;
+  try{const L=await TTL_CALLS.list(new Date(),7,VIEW);CALLS=L.map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start);CALLS_ERR='';CALLS_AT=new Date()}
+  catch(e){CALLS_ERR=e&&e.message||'calendar';if(!CALLS_AT)CALLS=null}finally{CALLS_BUSY=false}}
+setInterval(()=>{if(!dash.hidden&&document.visibilityState==='visible'&&!CALLS_BUSY)loadCalls().then(()=>{if(!dash.hidden&&!EDITL)renderDash()})},10*60e3);
 async function loadFeeds(){
   const once=async f=>{try{return await f()}catch(_){await new Promise(r=>setTimeout(r,1500));return f()}}; // one quiet retry if Notion or the network blips
   try{if(window.TTL_TASKS){TASKS=await once(()=>TTL_TASKS.list(VIEW));SYNCED=new Date()}}catch(_){TASKS=null}
-  try{CALLS_ERR='';if(window.TTL_CALLS)CALLS=(await TTL_CALLS.list(new Date(),7,VIEW)).map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start)}catch(e){CALLS=null;CALLS_ERR=e&&e.message||'calendar'}
+  await loadCalls();
   for(const k of ['onboarding','renewal']){try{PIPE[k]=window.TTL_PIPE?await once(()=>TTL_PIPE[k](VIEW)):null}catch(_){PIPE[k]=null}}
   renderDash();  loadBodies();
   if(window.TTL_NOTION&&!NSCHEMA)TTL_NOTION.schema().then(S=>{NSCHEMA=S;if(!dash.hidden)renderDash()}).catch(()=>{});
@@ -142,10 +147,10 @@ function callsHTML(){
 const CAL_WHY={not_configured:n=>`${n}'s calendar link is not in Netlify yet (GCAL_${n.toUpperCase()}).`,bad_link:n=>`GCAL_${n.toUpperCase()} in Netlify is not a calendar script link. It should start with https://script.google.com/ and end in /exec.`,
   not_public:()=>'Google asked for a sign-in, so the calendar script is not open to the portal. In the script: Deploy → Manage deployments → Edit → Who has access: Anyone → Deploy.',not_json:()=>'The calendar script answered, but not with a list of events. Check the code was pasted in full and deployed as a Web app.',
   not_signed_in:()=>'Sign-in was not ready. Refresh the page.'};
-  if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calls</h2><span class="td-tag">${CALLS_ERR?'Not connected':'Connecting next'}</span></div><p>${CALLS_ERR&&CAL_WHY[CALLS_ERR]?esc(CAL_WHY[CALLS_ERR](VIEW)):CALLS_ERR?'Could not load the calendar ('+esc(CALLS_ERR)+'). Try again in a minute.':`Today's calls from your calendar, with a full calendar for the next 7 days.`}</p></section>`;
+  if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calls</h2>${CALLS_ERR?'<button type="button" class="tc-ref${CALLS_BUSY?\' spin\':\'\'}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?\' · updated \'+tFmt(CALLS_AT):\'\'}">${svg(\'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>\',15)}</button>':''}<span class="td-tag">${CALLS_ERR?'Not connected':'Connecting next'}</span></div><p>${CALLS_ERR&&CAL_WHY[CALLS_ERR]?esc(CAL_WHY[CALLS_ERR](VIEW)):CALLS_ERR?'Could not load the calendar ('+esc(CALLS_ERR)+'). Try again in a minute.':`Today's calls from your calendar, with a full calendar for the next 7 days.`}</p></section>`;
   const D=days7(),on=k=>CALLS.filter(c=>istDay(c.start)===k),td=on(D[0].key),tm=on(D[1].key);
   return `<section class="td-card td-cal tc" data-pop="calls"><div class="tc-head"><div class="tc-date"><span>${D[0].long.split(',')[0].toUpperCase()}</span><b>${D[0].d}</b></div>
-      <div class="tc-acts"><span>${TEAM_ON()?esc(VIEW)+' · ':''}${td.length} call${td.length===1?'':'s'}</span><button type="button" class="tc-open" data-pop="calls">${svg(I.cal,15)} Full calendar</button></div></div>
+      <div class="tc-acts"><span>${TEAM_ON()?esc(VIEW)+' · ':''}${td.length} call${td.length===1?'':'s'}</span><button type="button" class="tc-ref${CALLS_BUSY?' spin':''}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}">${svg('<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>',15)}</button><button type="button" class="tc-open" data-pop="calls">${svg(I.cal,15)} Full calendar</button></div></div>
     ${td.length?`<div class="tc-list">${td.map(c=>callRow(c)).join('')}<div class="tc-pad"></div></div>`:`<div class="tc-none">${CONFETTI}<b>No calls today</b><span>A clear day. Good time to catch up on reviews.</span></div>`}
     <div class="tc-foot"><span>${td.length>3?`${svg('<path d="M12 5v14M6 13l6 6 6-6"/>',12)} Scroll for ${td.length-3} more`:''}</span><span>Tomorrow: ${tm.length?tm.length+' call'+(tm.length===1?'':'s'):'no calls'}</span></div>
   </section>`;
@@ -182,7 +187,7 @@ function popHTML(){
   if(!POP)return '';
   const {needs,tagged}=dashData();let title='',sub='',body='';
   if(POP==='tasks'&&TASKS){title=esc(whose())+' tasks';sub=syncLine();body=`<div class="td-tasks td-inpop">${tasksInner()}<button type="button" class="td-new">+ New task</button></div>`}
-  else if(POP==='calls'&&CALLS){title='Calls';sub='<span class="td-sub">Next 7 days</span>';body=calendarInner()}
+  else if(POP==='calls'&&CALLS){title='Calls';sub=`<span class="td-sub">Next 7 days${CALLS_AT?' · updated '+tFmt(CALLS_AT):''}</span>`+'<button type="button" class="tc-ref${CALLS_BUSY?\' spin\':\'\'}" data-calref aria-label="Refresh calls" title="Refresh calls${CALLS_AT?\' · updated \'+tFmt(CALLS_AT):\'\'}">${svg(\'<path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/>\',15)}</button>';body=calendarInner()}
   else if(POP==='needs'){title=`${TEAM_ON()?'Needs '+esc(VIEW):'Needs you'} today <em>${needs.length}</em>`;sub=`<span class="td-sub">Waiting on ${TEAM_ON()?esc(VIEW):'you'}. Tap a row to open the client.</span>`;
     body=needs.length?`<div class="td-plist">${needs.map(c=>`<button type="button" class="td-prow" data-open="${c.id}"><span class="td-ini">${ini(c)}</span><span class="td-pn"><b>${esc(c.name)}</b><span>Coach ${esc(c.coach)}${c.week?' · Week '+c.week:''}</span></span><span class="td-pst">${esc(c.comp)}</span>${c.sheet&&c.sheet.ciAction?`<span class="td-pst alt">${esc(c.sheet.ciAction)}</span>`:''}</button>`).join('')}</div>`:'<p class="td-empty td-pad">Nobody is waiting on you right now.</p>'}
   else if(POP==='watch'){title='Watch list';sub='<span class="td-sub">Clients the tags picked up, with the reason</span>';
@@ -318,6 +323,7 @@ dash.addEventListener('pointerdown',e=>{
 const openPop=k=>{POP=k;POPNEW=true;if(k==='calls')CALDAY=0;renderDash()};
 const closePop=()=>{POP=null;renderDash()};
 dash.addEventListener('click',e=>{
+  if(e.target.closest('[data-calref]')){if(!CALLS_BUSY){CALLS_BUSY=true;renderDash();loadCalls().then(()=>{renderDash();toast(CALLS_ERR?'Could not refresh the calendar.':'Calls updated ✓')})}return}
   if(e.target.closest('[data-tfnow]')){tfPull();return}
   if(e.target.closest('[data-tfopen]')){tfOpen();return}
   if(e.target.closest('[data-layedit]')){EDITL=!EDITL;POP=null;renderDash();return}
