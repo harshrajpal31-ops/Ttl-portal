@@ -100,7 +100,7 @@ if(SAMPLE){
     renewal:async()=>[P('Sample Client E','Questionnaire Sent','Harsh','Payment Due'),P('Sample Client F','Goal setting call due','Shrutika','Complete'),P('Sample Client G','Loom Due','Harsh','Complete')]};
 }
 let NBODY=new Set(),NBODY_AT=0,NSCHEMA=null;
-let TFP=[],TF_BUSY=false,TF_SUM_AT=0; // Typeform: forms waiting for a client, a check running, last background summary run
+let TFP=[],TF_BUSY=false,TF_SUM_AT=0,CALLS_ERR=''; // Typeform: forms waiting for a client, a check running, last background summary run
 // A pill in the list that is also a dropdown: tap it, pick a value, it saves to Notion.
 function nPick(k,row,name,pill){const f=NSCHEMA&&k&&(NSCHEMA[k]||[]).find(x=>x.name===name);if(!f||!row||!row.p)return pill;
   return `<label class="npick" title="Change ${esc(name)}">${pill}<b aria-hidden="true">▾</b><select data-nin="${k}" data-nid="${esc(row.id)}" data-nname="${esc(name)}" aria-label="${esc(name)}">${f.options.map(o=>`<option ${o.name===row.p[name]?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>`}
@@ -110,7 +110,7 @@ async function loadBodies(){if(!window.TTL_NOTION||Date.now()-NBODY_AT<60000)ret
 async function loadFeeds(){
   const once=async f=>{try{return await f()}catch(_){await new Promise(r=>setTimeout(r,1500));return f()}}; // one quiet retry if Notion or the network blips
   try{if(window.TTL_TASKS){TASKS=await once(()=>TTL_TASKS.list(VIEW));SYNCED=new Date()}}catch(_){TASKS=null}
-  try{if(window.TTL_CALLS)CALLS=(await TTL_CALLS.list(new Date(),7,VIEW)).map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start)}catch(_){CALLS=null}
+  try{CALLS_ERR='';if(window.TTL_CALLS)CALLS=(await TTL_CALLS.list(new Date(),7,VIEW)).map(c=>Object.assign({},c,{start:new Date(c.start),end:new Date(c.end)})).sort((a,b)=>a.start-b.start)}catch(e){CALLS=null;CALLS_ERR=e&&e.message||'calendar'}
   for(const k of ['onboarding','renewal']){try{PIPE[k]=window.TTL_PIPE?await once(()=>TTL_PIPE[k](VIEW)):null}catch(_){PIPE[k]=null}}
   renderDash();  loadBodies();
   if(window.TTL_NOTION&&!NSCHEMA)TTL_NOTION.schema().then(S=>{NSCHEMA=S;if(!dash.hidden)renderDash()}).catch(()=>{});
@@ -139,7 +139,10 @@ function callRow(c,big){const k=CALL_KIND[c.kind]||['ot',c.kind||'Call'];
   return big?`<div class="tc-item"><span class="tc-time">${tFmt(c.start)}<em>${Math.round((c.end-c.start)/6e4)} min</em></span><span class="tc-bar k-${k[0]}"></span><span class="tc-main"><b>${esc(other?c.kind:c.client||c.kind)}</b><span class="tc-cl">${other?'':esc(c.client?c.kind:'')}</span></span><span class="tc-tag k-${k[0]}">${esc(other?'Calendar':k[1])}</span></div>`
     :`<div class="tc-row"><span class="tc-bar k-${k[0]}"></span><span class="tc-main"><b>${esc(other?c.kind:(c.client?c.client+' · ':'')+k[1])}</b><span>${tFmt(c.start)} – ${tFmt(c.end)}</span></span><span class="tc-tag k-${k[0]}">${esc(other?'Calendar':k[1])}</span></div>`}
 function callsHTML(){
-  if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calls</h2><span class="td-tag">Connecting next</span></div><p>Today's calls from your calendar, with a full calendar for the next 7 days.</p></section>`;
+const CAL_WHY={not_configured:n=>`${n}'s calendar link is not in Netlify yet (GCAL_${n.toUpperCase()}).`,bad_link:n=>`GCAL_${n.toUpperCase()} in Netlify is not a calendar script link. It should start with script.google.com/macros/s/ and end in /exec.`,
+  not_public:()=>'Google asked for a sign-in, so the calendar script is not open to the portal. In the script: Deploy → Manage deployments → Edit → Who has access: Anyone → Deploy.',not_json:()=>'The calendar script answered, but not with a list of events. Check the code was pasted in full and deployed as a Web app.',
+  not_signed_in:()=>'Sign-in was not ready. Refresh the page.'};
+  if(!window.TTL_CALLS||!CALLS)return `<section class="td-card td-soon td-cal"><div class="td-h"><h2>${svg(I.cal,18)} Calls</h2><span class="td-tag">${CALLS_ERR?'Not connected':'Connecting next'}</span></div><p>${CALLS_ERR&&CAL_WHY[CALLS_ERR]?esc(CAL_WHY[CALLS_ERR](VIEW)):CALLS_ERR?'Could not load the calendar ('+esc(CALLS_ERR)+'). Try again in a minute.':`Today's calls from your calendar, with a full calendar for the next 7 days.`}</p></section>`;
   const D=days7(),on=k=>CALLS.filter(c=>istDay(c.start)===k),td=on(D[0].key),tm=on(D[1].key);
   return `<section class="td-card td-cal tc" data-pop="calls"><div class="tc-head"><div class="tc-date"><span>${D[0].long.split(',')[0].toUpperCase()}</span><b>${D[0].d}</b></div>
       <div class="tc-acts"><span>${TEAM_ON()?esc(VIEW)+' · ':''}${td.length} call${td.length===1?'':'s'}</span><button type="button" class="tc-open" data-pop="calls">${svg(I.cal,15)} Full calendar</button></div></div>
